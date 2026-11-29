@@ -1,15 +1,11 @@
-import { createClient } from "@supabase/supabase-js";
+import { createSupabaseAdminClient } from "@/app/utils/supabase/supabaseAdmin";
 import { NextRequest, NextResponse } from "next/server";
 import { validateAuthOrReject, isAuthError } from "@/lib/auth";
 
 // Lazy Supabase Admin Client (avoids build-time initialization)
 function getSupabase() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !supabaseServiceKey) {
-    throw new Error("Missing Supabase environment variables");
-  }
-  return createClient(supabaseUrl, supabaseServiceKey);
+  // Keep server-side release admission consistent with the other API routes.
+  return createSupabaseAdminClient();
 }
 
 let _supabase: ReturnType<typeof getSupabase> | null = null;
