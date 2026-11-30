@@ -245,7 +245,12 @@ test("captures the implemented anthology with representative story content in bo
     for (const dark of [true, false]) {
       await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-      await page.screenshot({ path: test.info().outputPath(`anthology-${width}-${dark ? "dark" : "light"}.png`) });
+      // Theme toggles start shared colour transitions. Capture their final
+      // state rather than misleading low-contrast frames during the switch.
+      await page.screenshot({
+        path: test.info().outputPath(`anthology-${width}-${dark ? "dark" : "light"}.png`),
+        animations: "disabled",
+      });
     }
   }
 });
