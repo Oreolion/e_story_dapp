@@ -244,7 +244,8 @@ export default function SocialPage({ home = false }: { home?: boolean }) {
         toast.success("Link copied to clipboard");
       }
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
+      // DOMException can come from another browser realm and fail instanceof.
+      if (error !== null && typeof error === "object" && "name" in error && error.name === "AbortError") return;
       toast.error("Could not share this story. Please try again.");
     }
   };
