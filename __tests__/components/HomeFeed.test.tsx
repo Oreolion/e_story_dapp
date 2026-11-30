@@ -38,7 +38,7 @@ it("uses existing batch queries and canonical UUIDs for likes and follows", asyn
   await waitFor(() => expect(mocks.get).toHaveBeenCalledWith("cookie", expect.stringContaining("/api/social/like/status")));
   await userEvent.click(screen.getByRole("button", { name: "Like story" }));
   await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("cookie", "/api/social/like", { storyId: id }));
-  await userEvent.click(screen.getByRole("button", { name: "Follow", exact: true }));
+  await userEvent.click(screen.getByRole("button", { name: "Follow" }));
   await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("cookie", "/api/social/follow", { followed_id: author }));
   expect(mocks.get.mock.calls.some(([, url]) => String(url).includes("pagination=cursor&limit=20"))).toBe(true);
   expect(mocks.get.mock.calls.every(([, url]) => /^(\/api\/stories\/feed|\/api\/social\/follow|\/api\/social\/like\/status)/.test(String(url)))).toBe(true);

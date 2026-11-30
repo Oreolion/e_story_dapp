@@ -26,7 +26,7 @@ describe("Feed story presentation", () => {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", `/story/${story.id}`);
     expect(screen.getByText(story.content!)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Like story" }));
-    await userEvent.click(screen.getByRole("button", { name: "Follow", exact: true }));
+    await userEvent.click(screen.getByRole("button", { name: "Follow" }));
     await userEvent.click(screen.getByRole("button", { name: "Share story" }));
     expect(actions.onLike).toHaveBeenCalledOnce();
     expect(actions.onFollow).toHaveBeenCalledOnce();
@@ -49,7 +49,7 @@ describe("Feed story presentation", () => {
     expect(screen.getByText("Publication date unavailable")).toBeVisible();
     expect(screen.queryByText(/Invalid Date/)).not.toBeInTheDocument();
     expect(screen.queryByText("Followers")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Follow", exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Follow" })).not.toBeInTheDocument();
   });
   it("retains extra tags, badges, dates and counters in story details", async () => {
     render(<FeedStoryCard {...props()} />);
@@ -63,7 +63,7 @@ describe("Feed story presentation", () => {
     const actions = props({ isLiked: true, isFollowing: true, likePending: true, followPending: true });
     render(<FeedStoryCard {...actions} />);
     const like = screen.getByRole("button", { name: "Unlike story" });
-    const follow = screen.getByRole("button", { name: "Following", exact: true });
+    const follow = screen.getByRole("button", { name: "Following" });
     expect(like).toHaveAttribute("aria-pressed", "true");
     expect(follow).toHaveAttribute("aria-pressed", "true");
     expect(like).toBeDisabled(); expect(follow).toBeDisabled();
