@@ -59,7 +59,7 @@ export function FeedStoryCard({ story, isLiked, isFollowing, canFollow,
   likePending, followPending, onLike, onFollow, onShare }: Props) {
   const title = story.title?.trim() || "Untitled story";
   const author = story.author?.name?.trim() || "Anonymous writer";
-  const initials = author.split(/\s+/).slice(0, 2).map(word => word[0]).join("");
+  const initials = author.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join("");
   const published = dateLabel(story.created_at);
   const remembered = dateLabel(story.story_date);
   const locked = (story.paywall_amount ?? 0) > 0;
@@ -78,7 +78,7 @@ export function FeedStoryCard({ story, isLiked, isFollowing, canFollow,
           <AvatarFallback>{initials}</AvatarFallback>
         </Avatar>
         <div className="feed-author-copy">
-          <p className="feed-author-name">{author}</p>
+          <p className="feed-author-name" dir="auto">{author}</p>
           <p className="feed-published">
             {published ? <><span>Published </span><time dateTime={story.created_at!}>{published}</time></> : "Publication date unavailable"}
           </p>
@@ -92,9 +92,9 @@ export function FeedStoryCard({ story, isLiked, isFollowing, canFollow,
       </header>
 
       <p className="feed-story-kind">{locked ? "Premium story" : "Published story"}</p>
-      <h2 className="feed-story-title"><Link href={href} prefetch={false}>{title}</Link></h2>
+      <h2 className="feed-story-title" dir="auto"><Link href={href} prefetch={false}>{title}</Link></h2>
       {locked ? <p className="feed-premium-note"><LockKeyhole aria-hidden="true" />Unlocking · Coming soon</p> : null}
-      <p className="feed-story-excerpt">{excerpt}</p>
+      <p className="feed-story-excerpt" dir="auto">{excerpt}</p>
 
       <div className="feed-story-meta">
         {tags.slice(0, 2).map((tag, i) => <span key={`${tag}-${i}`}>#{tag}</span>)}

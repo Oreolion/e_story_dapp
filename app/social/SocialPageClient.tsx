@@ -14,7 +14,6 @@ import { toast } from "react-hot-toast";
 import { FeedStoryCard, type FeedStory } from "@/components/feed/FeedStoryCard";
 import { RecordingInvitation } from "@/components/feed/RecordingInvitation";
 import { AuthModal } from "@/components/AuthModal";
-import "./feed.css";
 import Link from "next/link";
 import { apiGet, apiPost } from "@/lib/api";
 

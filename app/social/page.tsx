@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import SocialPage from "./SocialPageClient";
 import { Suspense } from "react";
+import "./feed.css";
 
 export const metadata: Metadata = {
   title: "Community Stories",
