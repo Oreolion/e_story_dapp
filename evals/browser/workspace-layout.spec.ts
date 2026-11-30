@@ -40,7 +40,7 @@ const story = {
   paywall_amount: 0,
 };
 
-async function fixture(page: Page, baseURL: string) {
+async function fixture(page: Page, baseURL: string, entry: typeof story = story) {
   const origin = new URL(baseURL).origin;
   const writes: string[] = [];
   const pages: string[] = [];
@@ -56,7 +56,7 @@ async function fixture(page: Page, baseURL: string) {
     )
       return ["GET", "HEAD"].includes(req.method())
         ? route.fulfill({
-            json: url.pathname.endsWith("/stories") ? [story] : [],
+            json: url.pathname.endsWith("/stories") ? [entry] : [],
             headers: { "content-range": "0-0/0" },
           })
         : route.abort();
@@ -73,13 +73,13 @@ async function fixture(page: Page, baseURL: string) {
       if (failed)
         return route.fulfill({ status: 503, json: { error: "Unavailable" } });
       const q = url.searchParams.get("q")?.toLowerCase() ?? "";
-      const matches = (!q || `${story.title} ${story.content}`.toLowerCase().includes(q)) &&
+      const matches = (!q || `${entry.title} ${entry.content}`.toLowerCase().includes(q)) &&
         (url.searchParams.get("scope") !== "following" || following);
       return route.fulfill({
         json: {
           stories: !matches ? [] : url.searchParams.has("cursor")
-            ? [{ ...story, title: "The next chapter", likes: liked ? 7 : 6 }]
-            : [{ ...story, likes: liked ? 7 : 6 }],
+            ? [{ ...entry, title: "The next chapter", likes: liked ? 7 : 6 }]
+            : [{ ...entry, likes: liked ? 7 : 6 }],
           nextCursor: !matches || url.searchParams.has("cursor")
             ? null
             : "synthetic-next-page",
@@ -98,7 +98,7 @@ async function fixture(page: Page, baseURL: string) {
       });
     }
     if (url.pathname === "/api/social/follow" && req.method() === "POST") {
-      expect(req.postDataJSON()).toEqual({ followed_id: story.author_id });
+      expect(req.postDataJSON()).toEqual({ followed_id: entry.author_id });
       writes.push(url.pathname);
       following = !following;
       return route.fulfill({ json: { isFollowing: following, followers_count: following ? 3 : 2 } });
@@ -110,13 +110,13 @@ async function fixture(page: Page, baseURL: string) {
     if (url.pathname === "/api/social/like/status")
       return route.fulfill({ json: { liked: { [id]: liked } } });
     if (url.pathname === "/api/social/follow")
-      return route.fulfill({ json: { following: { [story.author_id]: following } } });
+      return route.fulfill({ json: { following: { [entry.author_id]: following } } });
     if (url.pathname === "/api/stories")
       return route.fulfill({
-        json: { stories: [{ ...story, author_id: user.id }] },
+        json: { stories: [{ ...entry, author_id: user.id }] },
       });
     if (url.pathname === `/api/stories/${id}`)
-      return route.fulfill({ json: { story, comments: [] } });
+      return route.fulfill({ json: { story: entry, comments: [] } });
     return route.fulfill({
       json: {
         stories: [],
@@ -228,6 +228,26 @@ test("editorial feed preserves density, details, authored prompts, following mem
   await expect(card).toBeVisible();
   await expect(card.getByRole("link", { name: "Read story" })).toHaveAttribute("href", `/story/${id}`);
   expect(state.writes).toEqual(["/api/social/follow", "/api/social/follow"]);
+});
+
+test("captures the implemented anthology with representative story content in both themes", async ({ page, baseURL }) => {
+  await fixture(page, baseURL!, {
+    ...story,
+    title: "The things my father fixed",
+    content: "There was a drawer in our kitchen that never closed properly. Inside it: a small screwdriver, three batteries, and the quiet certainty that nothing was quite ready to be thrown away. I used to think he was fixing things. Now I think he was teaching me how to stay.",
+    author: { ...story.author, name: "Synthetic Writer", username: "synthetic_writer" },
+    tags: ["family", "everyday", "history"],
+  });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto("/social");
+    await expect(page.getByRole("link", { name: "The things my father fixed", exact: true })).toBeVisible();
+    for (const dark of [true, false]) {
+      await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await page.screenshot({ path: test.info().outputPath(`anthology-${width}-${dark ? "dark" : "light"}.png`) });
+    }
+  }
 });
 
 for (const width of [320, 360, 390, 768, 1024, 1440]) {
