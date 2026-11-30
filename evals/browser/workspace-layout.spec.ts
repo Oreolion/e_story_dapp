@@ -46,6 +46,7 @@ async function fixture(page: Page, baseURL: string) {
   const pages: string[] = [];
   let failed = false;
   let liked = false;
+  let following = false;
   await page.context().route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -71,18 +72,22 @@ async function fixture(page: Page, baseURL: string) {
       pages.push(url.search);
       if (failed)
         return route.fulfill({ status: 503, json: { error: "Unavailable" } });
+      const q = url.searchParams.get("q")?.toLowerCase() ?? "";
+      const matches = (!q || `${story.title} ${story.content}`.toLowerCase().includes(q)) &&
+        (url.searchParams.get("scope") !== "following" || following);
       return route.fulfill({
         json: {
-          stories: url.searchParams.has("cursor")
-            ? [{ ...story, title: "The next chapter" }]
-            : [story],
-          nextCursor: url.searchParams.has("cursor")
+          stories: !matches ? [] : url.searchParams.has("cursor")
+            ? [{ ...story, title: "The next chapter", likes: liked ? 7 : 6 }]
+            : [{ ...story, likes: liked ? 7 : 6 }],
+          nextCursor: !matches || url.searchParams.has("cursor")
             ? null
             : "synthetic-next-page",
         },
       });
     }
     if (url.pathname === "/api/social/like" && req.method() === "POST") {
+      expect(req.postDataJSON()).toEqual({ storyId: id });
       writes.push(url.pathname);
       liked = !liked;
       return route.fulfill({
@@ -92,6 +97,12 @@ async function fixture(page: Page, baseURL: string) {
         },
       });
     }
+    if (url.pathname === "/api/social/follow" && req.method() === "POST") {
+      expect(req.postDataJSON()).toEqual({ followed_id: story.author_id });
+      writes.push(url.pathname);
+      following = !following;
+      return route.fulfill({ json: { isFollowing: following, followers_count: following ? 3 : 2 } });
+    }
     if (req.method() !== "GET") {
       writes.push(url.pathname);
       return route.abort();
@@ -99,7 +110,7 @@ async function fixture(page: Page, baseURL: string) {
     if (url.pathname === "/api/social/like/status")
       return route.fulfill({ json: { liked: { [id]: liked } } });
     if (url.pathname === "/api/social/follow")
-      return route.fulfill({ json: { following: {} } });
+      return route.fulfill({ json: { following: { [story.author_id]: following } } });
     if (url.pathname === "/api/stories")
       return route.fulfill({
         json: { stories: [{ ...story, author_id: user.id }] },
@@ -134,7 +145,7 @@ test("Home replaces marketing after login, paginates, keeps actions separate fro
   await page.goto("/");
   await expect(page).toHaveURL(/\/home$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Your next chapter starts here.",
+    `Welcome back, ${user.name}.`,
   );
   await expect(page.getByRole("link", { name: story.title })).toBeVisible();
   await page.getByRole("button", { name: "Like story", exact: true }).click();
@@ -181,6 +192,42 @@ test("feed failure is recoverable and distinct from an empty community", async (
     page.getByRole("heading", { name: "No stories found" }),
   ).toHaveCount(0);
   expect(state.writes).toEqual([]);
+});
+
+test("editorial feed preserves density, details, authored prompts, following membership and search", async ({ page, baseURL }) => {
+  const state = await fixture(page, baseURL!);
+  await page.goto("/home");
+  const card = page.getByRole("article", { name: story.title });
+  await expect(card).toBeVisible();
+  const comfortable = await card.evaluate(element => element.getBoundingClientRect().height);
+  const requests = state.pages.length;
+  await page.getByRole("button", { name: "Use compact cards" }).click();
+  await expect(page.getByRole("button", { name: "Use comfortable cards" })).toHaveAttribute("aria-pressed", "true");
+  expect(await card.evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(comfortable);
+  expect(state.pages.length).toBe(requests);
+  await page.getByRole("button", { name: "Use comfortable cards" }).click();
+  await card.getByText("Story details", { exact: true }).click();
+  await expect(card.getByText("Followers", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Another prompt" }).click();
+  await expect(page.getByRole("heading", { name: "A conversation worth keeping." })).toBeVisible();
+
+  await card.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect(card.getByRole("button", { name: "Following", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("tab", { name: "Following", exact: true }).click();
+  await expect(page).toHaveURL(/tab=following$/);
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Following", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No stories found" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Latest", exact: true }).click();
+  await expect(card).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search stories" }).fill("no matching words");
+  await expect(page.getByRole("heading", { name: "No stories found" })).toBeVisible();
+  expect(state.pages.some(query => new URLSearchParams(query).get("q") === "no matching words")).toBe(true);
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("link", { name: "Read story" })).toHaveAttribute("href", `/story/${id}`);
+  expect(state.writes).toEqual(["/api/social/follow", "/api/social/follow"]);
 });
 
 for (const width of [320, 360, 390, 768, 1024, 1440]) {

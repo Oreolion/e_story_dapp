@@ -2,40 +2,23 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useApp } from "../../components/Provider";
 import { useAuth } from "../../components/AuthProvider";
 import { useBackgroundMode } from "@/contexts/BackgroundContext";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
-import { Users, BookOpen, Search } from "lucide-react";
+import { BookOpen, LayoutList, Mic, Search } from "lucide-react";
 import { BrandedLoader } from "@/components/ui/branded-loader";
 import { toast } from "react-hot-toast";
-import { StoryCard } from "../../components/StoryCard";
-import { StoryDataType } from "../types/index";
-import { useEStoryToken } from "../hooks/useIStoryToken";
-import { useStoryProtocol } from "../hooks/useStoryProtocol";
-import { useAccount } from "wagmi";
+import { FeedStoryCard, type FeedStory } from "@/components/feed/FeedStoryCard";
+import { RecordingInvitation } from "@/components/feed/RecordingInvitation";
+import { AuthModal } from "@/components/AuthModal";
+import "./feed.css";
 import Link from "next/link";
 import { apiGet, apiPost } from "@/lib/api";
 
-// --- Types ---
-interface AuthorProfile {
-  id?: string;
-  name: string | null;
-  username: string | null;
-  avatar: string | null;
-  wallet_address: string | null;
-  badges: string[] | null;
-  followers: number;
-  isFollowing: boolean;
-}
-
 export default function SocialPage({ home = false }: { home?: boolean }) {
-  const { isConnected } = useApp();
-  const { address } = useAccount();
   const { profile, getAccessToken, isLoading: isAuthLoading } = useAuth();
   const viewerKey = profile?.id ?? "anonymous";
   const pathname = usePathname();
@@ -54,9 +37,8 @@ export default function SocialPage({ home = false }: { home?: boolean }) {
     : "feed";
   const setActiveTab = (tab: string) =>
     router.replace(`${pathname}?tab=${tab}`, { scroll: false });
-  const [unlockedStories, setUnlockedStories] = useState<Set<string>>(
-    new Set(),
-  );
+  const [authOpen, setAuthOpen] = useState(false);
+  const [compact, setCompact] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [search, setSearch] = useState("");
   useEffect(() => {
@@ -70,10 +52,6 @@ export default function SocialPage({ home = false }: { home?: boolean }) {
   }>({ filter: "", cursors: [null] });
   const cursors = paging.filter === filter ? paging.cursors : [null];
   const cursor = cursors[cursors.length - 1];
-
-  // Hooks
-  const eStoryToken = useEStoryToken();
-  const { payPaywall } = useStoryProtocol();
 
   // ==============================
   // React Query Data Fetching
@@ -97,7 +75,7 @@ export default function SocialPage({ home = false }: { home?: boolean }) {
         q: search,
       });
       if (cursor) query.set("cursor", cursor);
-      return apiGet<{ stories: any[]; nextCursor: string | null }>(
+      return apiGet<{ stories: FeedStory[]; nextCursor: string | null }>(
         token,
         `/api/stories/feed?${query}`,
       );
@@ -148,51 +126,7 @@ export default function SocialPage({ home = false }: { home?: boolean }) {
     staleTime: 10_000,
   });
 
-  // 4. Build unified stories list with follow/like status
-  const stories = useMemo<StoryDataType[]>(() => {
-    const followingMap = followData?.following || {};
-    const likedMap = likeData?.liked || {};
-
-    return rawStories
-      .filter((s: any) => s.author)
-      .map((s: any) => {
-        const author: AuthorProfile = {
-          id: s.author.id,
-          name: s.author.name || "Anonymous Writer",
-          username: s.author.username || "writer",
-          avatar: s.author.avatar,
-          wallet_address: s.author.wallet_address,
-          followers: s.author.followers_count ?? 0,
-          badges: s.author.badges ?? [],
-          isFollowing: followingMap[s.author.id] || false,
-        };
-
-        return {
-          id: s.id,
-          numeric_id: s.numeric_id ?? String(s.id),
-          author,
-          author_wallet: author,
-          title: s.title ?? "Untitled Story",
-          content: s.content ?? "",
-          teaser: s.teaser,
-          timestamp: s.created_at,
-          likes: s.likes ?? 0,
-          comments: s.comments_count ?? 0,
-          shares: s.shares ?? 0,
-          views: s.view_count ?? 0,
-          hasAudio: s.has_audio ?? false,
-          audio_url: s.audio_url,
-          mood: s.mood || "neutral",
-          tags: s.tags ?? [],
-          paywallAmount: s.paywall_amount ?? 0,
-          is_public: true,
-          story_date: s.story_date || s.created_at,
-          created_at: s.created_at,
-          isLiked: likedMap[s.id] || false,
-          isPaid: false,
-        } as StoryDataType;
-      });
-  }, [rawStories, followData, likeData]);
+  const stories = rawStories.filter(story => story.author);
 
   // ==============================
   // Mutations (Like / Follow)
@@ -285,6 +219,7 @@ export default function SocialPage({ home = false }: { home?: boolean }) {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ["social", "follow", "batch"] });
+      qc.invalidateQueries({ queryKey: ["stories", "feed", viewerKey, "following"] });
     },
   });
 
@@ -292,286 +227,111 @@ export default function SocialPage({ home = false }: { home?: boolean }) {
   // Event Handlers
   // ==============================
 
-  const handleUnlock = async (storyNumericId: string) => {
-    if (!isConnected || !address || !eStoryToken) {
-      return toast.error("Please connect your wallet to unlock stories.");
-    }
-
-    const story = stories.find((s) => s.numeric_id === storyNumericId);
-    if (!story || !story.author_wallet?.wallet_address) {
-      return toast.error("Invalid story data");
-    }
-
+  const handleLike = (id: string) => {
+    if (!profile) return setAuthOpen(true);
+    likeMutation.mutate(id);
+  };
+  const handleFollow = (id: string) => {
+    if (!profile) return setAuthOpen(true);
+    if (id) followMutation.mutate(id);
+  };
+  const handleShare = async (id: string) => {
+    const url = new URL(`/story/${encodeURIComponent(id)}`, window.location.origin).href;
     try {
-      toast.loading("Processing payment...", { id: "unlock-toast" });
-
-      const authorAddress = story.author_wallet.wallet_address as string;
-
-      await payPaywall(authorAddress, story.paywallAmount, story.numeric_id);
-
-      setUnlockedStories((prev) => new Set(prev).add(String(story.id)));
-
-      toast.success(`Unlocked! Paid ${story.paywallAmount} $ESTORY`, {
-        id: "unlock-toast",
-      });
-    } catch (error: any) {
-      console.error("Unlock error:", error);
-      toast.error("Transaction failed", { id: "unlock-toast" });
+      if (navigator.share) {
+        await navigator.share({ title: "Check out this story!", url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        toast.success("Link copied to clipboard");
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      toast.error("Could not share this story. Please try again.");
     }
   };
-
-  const handleLike = (storyId: string) => likeMutation.mutate(storyId);
-
-  const handleFollow = (authorId: string) => {
-    if (!authorId) return;
-    followMutation.mutate(authorId);
-  };
-
-  const handleShare = (id: string) => {
-    const url = `${window.location.origin}/story/${id}`;
-    if (navigator.share) {
-      navigator.share({ title: "Check out this story!", url });
-    } else {
-      navigator.clipboard.writeText(url);
-      toast.success("Link copied to clipboard");
-    }
-  };
-
-  // Filter Logic
-  const filteredStories = stories;
-
-  // --- Render ---
 
   const isLoading = isFeedLoading || isAuthLoading;
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <BrandedLoader size="md" message="Curating stories..." />
-      </div>
-    );
-  }
-
   return (
-    <div className="min-w-0 max-w-6xl mx-auto space-y-8 pb-20">
-      {/* Header */}
-      <div className="text-center space-y-4">
-        <motion.div
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          className="w-16 h-16 mx-auto bg-gradient-to-r from-[hsl(var(--memory-600))] to-[hsl(var(--insight-600))] rounded-full flex items-center justify-center shadow-lg"
-        >
-          <Users className="w-8 h-8 text-white" />
-        </motion.div>
-        <h1 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white">
-          {home ? (
-            <>Your next chapter starts here.</>
-          ) : (
-            <>
-              Discover <span className="text-gradient-memory">Stories</span>
-            </>
-          )}
-        </h1>
-        <p className="text-lg text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
-          {home
-            ? "Read a new perspective. Revisit your archive. Put a little of your day into words."
-            : "Explore narratives from storytellers preserving what matters"}
-        </p>
-      </div>
-
-      {home && (
-        <div className="rounded-2xl border border-l-[3px] border-l-[hsl(var(--story-500))] bg-card p-6 flex flex-wrap items-center justify-between gap-6">
-          <div className="min-w-0">
-            <p className="eyebrow">A space for your perspective</p>
-            <p className="mt-2 text-lg font-medium break-words">
-              {profile?.name
-                ? `Welcome back, ${profile.name}.`
-                : "What would you like to remember?"}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <Button asChild>
-              <Link href="/record">Create a story</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link href="/library">Open your archive</Link>
-            </Button>
-          </div>
+    <div className="anthology" data-density={compact ? "compact" : "comfortable"}>
+      <header className="feed-masthead">
+        <div className="feed-masthead-copy">
+          <p className="eyebrow">{home ? "Your storytelling space" : "The eStories community"}</p>
+          <h1>{home ? (profile?.name ? `Welcome back, ${profile.name}.` : "Welcome back.") : "Discover Stories"}</h1>
+          <p>{home ? "Find a new perspective, or put your own into words." : "Explore narratives from storytellers preserving what matters."}</p>
         </div>
-      )}
-
-      {/* Main Content Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left/Center: Story Feed */}
-        <div className="min-w-0 lg:col-span-2 space-y-6">
-          {/* Search Bar */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <Input
-              aria-label="Search stories"
-              maxLength={80}
-              placeholder="Search titles or story text..."
-              className="pl-10 bg-white/50 dark:bg-gray-800/50"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-
-          {/* Tabs */}
+        <div className="feed-masthead-actions">
+          <Button asChild><Link href="/record"><Mic aria-hidden="true" />Create a story</Link></Button>
+          <Button asChild variant="outline"><Link href="/library">Open archive</Link></Button>
+        </div>
+      </header>
+      <div className="feed-layout">
+        <section className="feed-reading-column" aria-label={home ? "Your story feed" : "Discover stories"}>
           <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="grid w-full grid-cols-3 mb-6">
-              <TabsTrigger value="feed">Latest</TabsTrigger>
-              <TabsTrigger value="trending">Trending</TabsTrigger>
-              <TabsTrigger value="following">Following</TabsTrigger>
-            </TabsList>
-
-            {/* Feed Content */}
-            <div className="space-y-6">
-              {feedError ? (
-                <div role="alert" className="rounded-xl border p-6">
-                  <h2 className="font-semibold">
-                    Stories are temporarily unavailable
-                  </h2>
-                  <p className="my-3 text-muted-foreground">
-                    Try loading the feed again. Your archive is available
-                    separately.
-                  </p>
-                  <Button variant="outline" onClick={() => refetch()}>
-                    Retry feed
-                  </Button>
+            <div className="feed-toolbar">
+              <TabsList className="feed-tabs">
+                <TabsTrigger value="feed">Latest</TabsTrigger>
+                <TabsTrigger value="trending">Trending</TabsTrigger>
+                <TabsTrigger value="following">Following</TabsTrigger>
+              </TabsList>
+              <div className="feed-tools">
+                <div className="feed-search">
+                  <Search aria-hidden="true" />
+                  <Input type="search" aria-label="Search stories" maxLength={80} placeholder="Find a story…"
+                    value={searchQuery} onChange={event => setSearchQuery(event.target.value)} />
+                </div>
+                <button type="button" className="feed-density" aria-pressed={compact}
+                  aria-label={compact ? "Use comfortable cards" : "Use compact cards"}
+                  title={compact ? "Use comfortable cards" : "Use compact cards"}
+                  onClick={() => setCompact(current => !current)}><LayoutList aria-hidden="true" /></button>
+              </div>
+            </div>
+            <TabsContent value={activeTab} className="feed-panel" aria-busy={isFetching}>
+              {isLoading ? (
+                <div className="feed-loading"><BrandedLoader size="sm" message="Loading stories…" />
+                  <div className="feed-skeleton" aria-hidden="true" /><div className="feed-skeleton" aria-hidden="true" />
+                </div>
+              ) : feedError ? (
+                <div role="alert" className="feed-empty"><h2>Stories are temporarily unavailable</h2>
+                  <p>Try loading the feed again. Your archive is available separately.</p>
+                  <Button variant="outline" onClick={() => refetch()}>Retry feed</Button>
                 </div>
               ) : activeTab === "following" && !profile ? (
-                <p className="rounded-xl border p-6">
-                  Log in to see stories from people you follow.
-                </p>
+                <div className="feed-empty"><h2>Stories from people you follow</h2>
+                  <p>Log in to see stories from people you follow.</p><Button onClick={() => setAuthOpen(true)}>Log in</Button>
+                </div>
+              ) : stories.length ? (
+                <div className="feed-story-list">{stories.map(story => (
+                  <FeedStoryCard key={story.id} story={story}
+                    isLiked={likeData?.liked[story.id] ?? false}
+                    isFollowing={followData?.following[story.author?.id ?? ""] ?? false}
+                    canFollow={!!story.author?.id && story.author.id !== profile?.id}
+                    likePending={likeMutation.isPending} followPending={followMutation.isPending}
+                    onLike={() => handleLike(story.id)} onFollow={() => handleFollow(story.author?.id ?? "")}
+                    onShare={() => { void handleShare(story.id); }} />
+                ))}</div>
               ) : (
-                <AnimatePresence mode="popLayout">
-                  {filteredStories.length > 0 ? (
-                    filteredStories.map((story, index) => (
-                      <motion.div
-                        key={story.id}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.95 }}
-                        transition={{
-                          duration: 0.18,
-                          delay: Math.min(index, 3) * 0.03,
-                        }}
-                      >
-                        <StoryCard
-                          linkTitle
-                          story={{
-                            ...story,
-                            isPaid:
-                              story.isPaid ||
-                              unlockedStories.has(String(story.id)),
-                          }}
-                          onFollow={() => handleFollow(story.author?.id || "")}
-                          onShare={() => handleShare(String(story.id))}
-                          onLike={() => handleLike(String(story.id))}
-                          onUnlock={() => handleUnlock(story.numeric_id)}
-                        />
-                      </motion.div>
-                    ))
-                  ) : (
-                    <div className="text-center py-16 text-gray-500">
-                      <BookOpen className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                      <h3 className="text-xl font-semibold">
-                        No stories found
-                      </h3>
-                      <p>
-                        {search
-                          ? "Try different words from the title or story."
-                          : activeTab === "following"
-                            ? "Follow a writer in Discover to find their next story here."
-                            : "A quiet moment is a good place to begin."}
-                      </p>
-                      <Button asChild variant="outline" className="mt-4">
-                        <Link
-                          href={
-                            activeTab === "following" ? "/social" : "/record"
-                          }
-                        >
-                          {activeTab === "following"
-                            ? "Discover writers"
-                            : "Create a story"}
-                        </Link>
-                      </Button>
-                    </div>
+                <div className="feed-empty"><BookOpen aria-hidden="true" /><h2>No stories found</h2>
+                  <p>{search ? "Try different words from the title or story." : activeTab === "following"
+                    ? "Follow a writer in Discover to find their next story here." : "A quiet moment is a good place to begin."}</p>
+                  {search ? <Button variant="outline" onClick={() => setSearchQuery("")}>Clear search</Button> : (
+                    <Button asChild variant="outline"><Link href={activeTab === "following" ? "/social" : "/record"}>
+                      {activeTab === "following" ? "Discover writers" : "Create a story"}</Link></Button>
                   )}
-                </AnimatePresence>
+                </div>
               )}
-            </div>
+              <nav aria-label="Feed pages" className="feed-pagination">
+                <Button variant="outline" disabled={cursors.length < 2 || isFetching}
+                  onClick={() => setPaging({ filter, cursors: cursors.slice(0, -1) })}>Previous stories</Button>
+                <span role="status" className="feed-page-status">Page {cursors.length}{isFetching ? " · Loading…" : ""}</span>
+                <Button variant="outline" disabled={!feedData?.nextCursor || isFetching || feedError}
+                  onClick={() => setPaging({ filter, cursors: [...cursors, feedData!.nextCursor] })}>Next stories</Button>
+              </nav>
+            </TabsContent>
           </Tabs>
-          <nav
-            aria-label="Feed pages"
-            className="flex flex-wrap items-center justify-between gap-3"
-          >
-            <Button
-              variant="outline"
-              disabled={cursors.length < 2 || isFetching}
-              onClick={() =>
-                setPaging({ filter, cursors: cursors.slice(0, -1) })
-              }
-            >
-              Previous stories
-            </Button>
-            <span className="text-xs text-muted-foreground" role="status">
-              Page {cursors.length}
-              {isFetching ? " - Loading..." : ""}
-            </span>
-            <Button
-              variant="outline"
-              disabled={!feedData?.nextCursor || isFetching || feedError}
-              onClick={() =>
-                setPaging({
-                  filter,
-                  cursors: [...cursors, feedData!.nextCursor],
-                })
-              }
-            >
-              Next stories
-            </Button>
-          </nav>
-        </div>
-
-        <aside
-          className="min-w-0 space-y-6"
-          aria-label="Your storytelling space"
-        >
-          <div className="rounded-2xl border bg-card p-6 lg:sticky lg:top-28">
-            <p className="eyebrow">There is a story in the everyday</p>
-            <h2 className="mt-4 text-2xl font-semibold tracking-tight">
-              Keep a moment. Find a thread.
-            </h2>
-            <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-              A conversation that stayed with you. A place you remember.
-              Something you see differently now.
-            </p>
-            <Button asChild className="mt-6 w-full">
-              <Link href="/record">Start with your own words</Link>
-            </Button>
-            <div className="mt-6 border-t pt-4 text-sm space-y-4">
-              <Link
-                className="block underline underline-offset-4"
-                href="/library"
-              >
-                Revisit your archive
-              </Link>
-              <Link
-                className="block underline underline-offset-4"
-                href="/welcome"
-              >
-                The idea behind eStories
-              </Link>
-            </div>
-            <p className="mt-6 text-xs leading-relaxed text-muted-foreground">
-              Your private entries stay in your archive. Only stories chosen for
-              publication appear in this feed.
-            </p>
-          </div>
-        </aside>
+        </section>
+        <RecordingInvitation />
       </div>
+      <AuthModal isOpen={authOpen} onClose={() => setAuthOpen(false)} returnTo={`${pathname}?tab=${activeTab}`} />
     </div>
   );
 }

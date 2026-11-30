@@ -79,11 +79,11 @@ test("new authenticated account completes its profile and stays onboarded after 
   await page.getByRole("button", { name: "Open my home feed" }).click();
   await expect(page).toHaveURL(/\/home$/);
   await expect(
-    page.getByRole("heading", { name: "Your next chapter starts here." }),
+    page.getByRole("heading", { name: /Welcome back,/ }),
   ).toBeVisible();
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Your next chapter starts here." }),
+    page.getByRole("heading", { name: /Welcome back,/ }),
   ).toBeVisible();
   await page.goto("/onboarding");
   await expect(page).toHaveURL(/\/home$/);
