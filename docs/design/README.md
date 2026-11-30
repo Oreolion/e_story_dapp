@@ -1,5 +1,7 @@
 # Design documentation
 
+- [Home feed and story cards: The Living Anthology](HOME_FEED_AND_CARDS_DESIGN_PLAN.md): November 29 proposal for a more expressive, brand-preserving reading experience; review before application implementation.
+
 - [Landing, Home feed and recorder rework](LANDING_FEED_RECORDER_REWORK_PLAN.md): current brand-preserving direction and acceptance criteria. This supersedes earlier proposals to replace the brand or logo.
 
 - [Platform design upgrade plan](PLATFORM_DESIGN_UPGRADE_PLAN.md): review evidence, direction, page backlog and release batches.
