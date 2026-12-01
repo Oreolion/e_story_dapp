@@ -58,7 +58,7 @@ const book = {
 async function fixture(
   page: Page,
   baseURL: string,
-  options: { author?: boolean; premium?: boolean } = {},
+  options: { author?: boolean; premium?: boolean; paid?: boolean } = {},
 ) {
   const origin = new URL(baseURL).origin;
   const own = options.author !== false;
@@ -112,7 +112,17 @@ async function fixture(
         ? route.fulfill({ body: "", contentType: "audio/webm" })
         : route.continue();
     if (url.pathname === "/api/user/profile")
-      return route.fulfill({ json: { user } });
+      return route.fulfill({
+        json: {
+          user: {
+            ...user,
+            subscription_plan: options.paid ? "storyteller" : "free",
+            subscription_expires_at: options.paid
+              ? "2099-01-01T00:00:00Z"
+              : null,
+          },
+        },
+      });
     if (url.pathname === "/api/auth/refresh")
       return route.fulfill({
         json: { access_token: "synthetic-post-auth-token" },
@@ -143,6 +153,15 @@ async function fixture(
       req.method() === "POST"
     ) {
       writes.push(url.pathname);
+      if (!options.paid)
+        return route.fulfill({
+          status: 403,
+          json: {
+            error: "Story collections require a Storyteller or Creator plan.",
+            code: "PLAN_REQUIRED",
+            required_plan: "storyteller",
+          },
+        });
       expect(req.postDataJSON()).toEqual({
         title: "Family Sundays",
         description: "Our little rituals",
@@ -295,7 +314,7 @@ test("Archive collections keep create, navigate and delete controls separate; bo
   page,
   baseURL,
 }) => {
-  const state = await fixture(page, baseURL!);
+  const state = await fixture(page, baseURL!, { paid: true });
   await page.goto("/library");
   await page.getByRole("tab", { name: "Books", exact: true }).click();
   await expect(
@@ -335,6 +354,33 @@ test("Archive collections keep create, navigate and delete controls separate; bo
     "/api/stories/collections",
     `/api/stories/collections/${collectionId}`,
   ]);
+});
+
+test("Archive preserves a draft collection when its existing plan gate denies creation", async ({
+  page,
+  baseURL,
+}) => {
+  const state = await fixture(page, baseURL!);
+  await page.goto("/library");
+  await page.getByRole("tab", { name: "Collections", exact: true }).click();
+  await page
+    .getByRole("button", { name: "New Collection", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Title").fill("Family Sundays");
+  await dialog
+    .getByRole("button", { name: "Create Collection", exact: true })
+    .click();
+  await expect(
+    page.getByText("Story collections require a Storyteller or Creator plan.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Title")).toHaveValue("Family Sundays");
+  await expect(
+    page.getByRole("link", { name: "Family Sundays", exact: true }),
+  ).toHaveCount(0);
+  expect(state.writes).toEqual(["/api/stories/collections"]);
 });
 
 test("reader preserves author actions, audio privacy, text sizes, likes and comments", async ({
