@@ -13,6 +13,7 @@ Keep the existing eStories logo, blue/purple/gold palette, navigation and themes
 - Use real links for reading and book destinations. During compilation, use a separate keyboard-operable selection button with its pressed state exposed.
 - Keep visibility, memory dates, voice-recording labels, mood, tags, views and likes. Card presentation never requests audio or inference.
 - Keep collection navigation separate from a visible, named delete control, with a cancelable confirmation before deletion.
+- Do not automatically retry collection creation. A rejected or uncertain creation retains the draft for an explicit retry; paid-plan denial is covered by the compiled browser suite.
 - Place New Entry and Compile Book at the top as well as retaining the existing lower actions.
 
 ## Reader

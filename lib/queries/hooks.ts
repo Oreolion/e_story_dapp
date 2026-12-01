@@ -286,6 +286,8 @@ export function useCreateCollection() {
 
   return useMutation({
     mutationKey: ["library", "collection", "create"],
+    // Creation is not idempotent; retain the draft for an explicit retry.
+    retry: false,
     mutationFn: async ({
       title,
       description,
