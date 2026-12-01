@@ -20,7 +20,7 @@ export interface StoryEntry extends BaseEntry {
   is_public: boolean;
   story_date: string;
 }
-interface BookEntry extends BaseEntry {
+export interface BookEntry extends BaseEntry {
   type: "book";
   description: string;
   story_ids: string[];

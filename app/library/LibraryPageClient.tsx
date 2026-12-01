@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import { ArchiveEntryCard, type LibraryItem, type StoryEntry } from "@/components/archive/ArchiveEntryCard";
+import { ArchiveEntryCard, type LibraryItem, type StoryEntry, type BookEntry } from "@/components/archive/ArchiveEntryCard";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence, MotionConfig } from "framer-motion";
