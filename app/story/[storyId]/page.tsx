@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { createSupabaseAdminClient } from "@/app/utils/supabase/supabaseAdmin";
+import "./reader.css";
 import StoryPage from "./StoryPageClient";
 
 interface StoryPageProps {

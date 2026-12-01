@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "./archive.css";
 import LibraryPage from "./LibraryPageClient";
 
 export const metadata: Metadata = {
