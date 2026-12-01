@@ -12,7 +12,7 @@ Keep the existing eStories logo, blue/purple/gold palette, navigation and themes
 - Keep search, collapsible months, collection creation/deletion, book navigation and the existing book compilation confirmation flow.
 - Use real links for reading and book destinations. During compilation, use a separate keyboard-operable selection button with its pressed state exposed.
 - Keep visibility, memory dates, voice-recording labels, mood, tags, views and likes. Card presentation never requests audio or inference.
-- Keep collection navigation separate from a visible, named delete control.
+- Keep collection navigation separate from a visible, named delete control, with a cancelable confirmation before deletion.
 - Place New Entry and Compile Book at the top as well as retaining the existing lower actions.
 
 ## Reader
@@ -30,5 +30,7 @@ Keep the existing eStories logo, blue/purple/gold palette, navigation and themes
 Component tests check destinations, keyboard compilation selection, privacy labels, original text and inert markup. Compiled Chromium/Firefox tests check Archive navigation/search/compilation, synthetic collection mutations, reader controls and text sizes, author-only playback visibility, comments/reactions, premium DOM exclusion and temporary error recovery. Capture desktop/mobile light/dark screenshots for visual review. Existing workspace tests cover long content from 320 to 1440 pixels.
 
 Use hosted CI for the full compiler, build and browser checks because local memory is constrained. Test fixtures intercept network calls and cannot submit journals, payments or model requests to external services. Keep production configuration, database and authentication implementation unchanged.
+
+The first hosted security check identified newly published cross-spawn advisory GHSA-ghv9-86vm-4v8m. The lockfile resolution moves from 7.0.6 to compatible patched 7.1.2; no dependency is added and no other package resolution changes. Fresh install, audit, build and test results must validate this candidate.
 
 Fresh Google/wallet consent, real microphone hardware, actual signed-media playback and live payments are not demonstrated by synthetic tests. A production delivery claim requires the separate exact-candidate release audit and post-delivery verification.

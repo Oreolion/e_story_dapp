@@ -31,14 +31,18 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
-import { StoryDataType, CommentDataTypes, getStoryTypeConfig } from '../../types/index';
-import { StoryInsights } from '@/components/StoryInsights';
-import { CanonicalBadge } from '@/components/CanonicalBadge';
-import { VerifiedBadge } from '@/components/VerifiedBadge';
-import { VerifiedMetricsCard } from '@/components/VerifiedMetricsCard';
-import { TestnetBanner } from '@/components/TestnetBanner';
-import { useStoryMetadata } from '../../hooks/useStoryMetadata';
-import { useVerifiedMetrics } from '../../hooks/useVerifiedMetrics';
+import {
+  StoryDataType,
+  CommentDataTypes,
+  getStoryTypeConfig,
+} from "../../types/index";
+import { StoryInsights } from "@/components/StoryInsights";
+import { CanonicalBadge } from "@/components/CanonicalBadge";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
+import { VerifiedMetricsCard } from "@/components/VerifiedMetricsCard";
+import { TestnetBanner } from "@/components/TestnetBanner";
+import { useStoryMetadata } from "../../hooks/useStoryMetadata";
+import { useVerifiedMetrics } from "../../hooks/useVerifiedMetrics";
 import {
   useStory,
   useLikeStatus,
@@ -92,7 +96,13 @@ export default function StoryPage({
   const metadataState = useStoryMetadata(storyId);
   const storyMetadata = metadataState.metadata;
   // CRE verified metrics hook
-  const { metrics: verifiedMetrics, proof: verifiedProof, isPending: isVerifyPending, isVerified, isAuthor: isVerifyAuthor } = useVerifiedMetrics(storyId);
+  const {
+    metrics: verifiedMetrics,
+    proof: verifiedProof,
+    isPending: isVerifyPending,
+    isVerified,
+    isAuthor: isVerifyAuthor,
+  } = useVerifiedMetrics(storyId);
   const {
     payPaywall,
     isPending: isPayingProtocol,
@@ -110,7 +120,9 @@ export default function StoryPage({
     refetch: refetchStory,
   } = useStory(storyId);
   const { data: likeStatusData } = useLikeStatus(storyId);
-  const { data: followStatusData } = useFollowStatus(storyApiData?.story?.author?.id || "");
+  const { data: followStatusData } = useFollowStatus(
+    storyApiData?.story?.author?.id || "",
+  );
   const likeMutation = useToggleLike();
   const followMutation = useToggleFollow();
   const commentMutation = usePostComment();
@@ -118,7 +130,10 @@ export default function StoryPage({
   // State
   const [story, setStory] = useState<StoryDataType | null>(null);
   const [comments, setComments] = useState<CommentDataTypes[]>([]);
-  const [parentStory, setParentStory] = useState<{ id: string; title: string } | null>(null);
+  const [parentStory, setParentStory] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [isUnlocked, setIsUnlocked] = useState(false);
 
   // Actions State
@@ -138,9 +153,7 @@ export default function StoryPage({
   const [showPaywallDialog, setShowPaywallDialog] = useState(false);
 
   const isLoading = isStoryLoading;
-  const isAuthError =
-    isStoryError &&
-    (storyError as any)?.status === 401;
+  const isAuthError = isStoryError && (storyError as any)?.status === 401;
 
   // Sync story data from React Query into local state
   useEffect(() => {
@@ -304,21 +317,33 @@ export default function StoryPage({
     await payPaywall(
       story.author.wallet_address as string,
       story.paywallAmount,
-      story.numeric_id
+      story.numeric_id,
     );
   };
 
   const handleShare = async () => {
     if (!story) return;
     try {
-      if (navigator.share) await navigator.share({ title: story.title, url: window.location.href });
+      if (navigator.share)
+        await navigator.share({
+          title: story.title,
+          url: window.location.href,
+        });
       else {
         await navigator.clipboard.writeText(window.location.href);
         toast.success("Story link copied");
       }
     } catch (error) {
-      if (error && typeof error === "object" && "name" in error && error.name === "AbortError") return;
-      toast.error("Could not share this story. Copy the address from your browser.");
+      if (
+        error &&
+        typeof error === "object" &&
+        "name" in error &&
+        error.name === "AbortError"
+      )
+        return;
+      toast.error(
+        "Could not share this story. Copy the address from your browser.",
+      );
     }
   };
 
@@ -334,15 +359,13 @@ export default function StoryPage({
     setStory((prev) =>
       prev
         ? { ...prev, likes: prevLiked ? prev.likes - 1 : prev.likes + 1 }
-        : null
+        : null,
     );
 
     try {
       const { data } = await likeMutation.mutateAsync(storyId);
       setIsLiked(data.isLiked);
-      setStory((prev) =>
-        prev ? { ...prev, likes: data.totalLikes } : null
-      );
+      setStory((prev) => (prev ? { ...prev, likes: data.totalLikes } : null));
     } catch (error: any) {
       console.error("Like error:", error);
       // Revert on failure
@@ -381,7 +404,9 @@ export default function StoryPage({
       });
 
       const data = payload?.data;
-      const authorData = Array.isArray(data?.author) ? data.author[0] : data?.author;
+      const authorData = Array.isArray(data?.author)
+        ? data.author[0]
+        : data?.author;
 
       const newCommentObj: CommentDataTypes = {
         id: data.id,
@@ -415,7 +440,7 @@ export default function StoryPage({
 
     try {
       const { isFollowing, followers_count } = await followMutation.mutateAsync(
-        story.author.id
+        story.author.id,
       );
       setIsFollowingAuthor(isFollowing);
       setAuthorFollowers(followers_count);
@@ -424,7 +449,7 @@ export default function StoryPage({
       toast.success(
         isFollowing
           ? `You're now following ${authorName}. Their new stories will appear in your feed.`
-          : `You unfollowed ${authorName}.`
+          : `You unfollowed ${authorName}.`,
       );
     } catch (error) {
       console.error("Follow error:", error);
@@ -455,8 +480,10 @@ export default function StoryPage({
   // --- Helpers ---
   const isAuthor =
     (authInfo?.id && story?.author?.id && authInfo.id === story.author.id) ||
-    (authInfo?.wallet_address && story?.author?.wallet_address &&
-     authInfo.wallet_address.toLowerCase() === story.author.wallet_address.toLowerCase()) ||
+    (authInfo?.wallet_address &&
+      story?.author?.wallet_address &&
+      authInfo.wallet_address.toLowerCase() ===
+        story.author.wallet_address.toLowerCase()) ||
     false;
   const isPaywalled =
     (story?.paywallAmount || 0) > 0 && !isUnlocked && !isAuthor;
@@ -514,12 +541,20 @@ export default function StoryPage({
             <Lock className="w-8 h-8 text-red-500" />
           </div>
           <div className="space-y-2">
-            <h2 className="text-xl font-semibold text-foreground">Session Expired</h2>
+            <h2 className="text-xl font-semibold text-foreground">
+              Session Expired
+            </h2>
             <p className="text-sm text-muted-foreground">
               Your session has expired. Please sign in again to view this story.
             </p>
           </div>
-          <Button onClick={() => router.push("/login?next=" + encodeURIComponent("/story/" + storyId))}>
+          <Button
+            onClick={() =>
+              router.push(
+                "/login?next=" + encodeURIComponent("/story/" + storyId),
+              )
+            }
+          >
             Sign In
           </Button>
         </div>
@@ -527,8 +562,20 @@ export default function StoryPage({
     );
   }
 
-  if (isStoryError && (storyError as any)?.status !== 404 && (storyError as any)?.status !== 403) {
-    return <div className="reader-error" role="alert"><BookOpen aria-hidden="true" /><h1>Story temporarily unavailable</h1><p>We could not load this story. Please try again.</p><Button onClick={() => refetchStory()}>Retry story</Button><Link href="/library">Return to Archive</Link></div>;
+  if (
+    isStoryError &&
+    (storyError as any)?.status !== 404 &&
+    (storyError as any)?.status !== 403
+  ) {
+    return (
+      <div className="reader-error" role="alert">
+        <BookOpen aria-hidden="true" />
+        <h1>Story temporarily unavailable</h1>
+        <p>We could not load this story. Please try again.</p>
+        <Button onClick={() => refetchStory()}>Retry story</Button>
+        <Link href="/library">Return to Archive</Link>
+      </div>
+    );
   }
 
   if (!story) {
@@ -539,9 +586,12 @@ export default function StoryPage({
             <BookOpen className="w-8 h-8 text-[hsl(var(--memory-400))]" />
           </div>
           <div className="space-y-2">
-            <h2 className="text-xl font-semibold text-foreground">Story not found</h2>
+            <h2 className="text-xl font-semibold text-foreground">
+              Story not found
+            </h2>
             <p className="text-sm text-muted-foreground">
-              This story may have been removed, set to private, or the link may be incorrect.
+              This story may have been removed, set to private, or the link may
+              be incorrect.
             </p>
           </div>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
@@ -564,14 +614,20 @@ export default function StoryPage({
   }
 
   return (
-    <div className="story-reader min-w-0 max-w-4xl mx-auto space-y-8 pb-20 [overflow-wrap:anywhere]" data-text-size={largeText ? "large" : "standard"}>
+    <div
+      className="story-reader min-w-0 max-w-4xl mx-auto space-y-8 pb-20 [overflow-wrap:anywhere]"
+      data-text-size={largeText ? "large" : "standard"}
+    >
       <TestnetBanner />
       {/* Top Navigation */}
       <nav className="reader-nav" aria-label="Story navigation">
         <Button variant="ghost" size="sm" onClick={() => router.back()}>
           <ArrowLeft className="w-4 h-4 mr-2" /> Back
         </Button>
-        <Link href="/library" className="reader-archive-link"><BookOpen aria-hidden="true" />Archive</Link>
+        <Link href="/library" className="reader-archive-link">
+          <BookOpen aria-hidden="true" />
+          Archive
+        </Link>
         {isAuthor && (
           <Button
             // Disable editing if it's already on IPFS (Minted/Pinned)
@@ -589,25 +645,88 @@ export default function StoryPage({
       <div>
         <Card className="reader-paper">
           <header className="reader-heading">
-            <div className="reader-kicker"><span><BookOpen aria-hidden="true" />A story on eStories</span><span>{story.is_public ? <><Globe aria-hidden="true" />Public story</> : <><Lock aria-hidden="true" />Private story</>}</span></div>
+            <div className="reader-kicker">
+              <span>
+                <BookOpen aria-hidden="true" />A story on eStories
+              </span>
+              <span>
+                {story.is_public ? (
+                  <>
+                    <Globe aria-hidden="true" />
+                    Public story
+                  </>
+                ) : (
+                  <>
+                    <Lock aria-hidden="true" />
+                    Private story
+                  </>
+                )}
+              </span>
+            </div>
             <h1 dir="auto">{story.title}</h1>
             <div className="reader-classifications">
               <span className="reader-mood">{story.mood}</span>
-              <CanonicalBadge storyId={storyId} isCanonical={storyMetadata?.is_canonical ?? false} isAuthor={isAuthor} size="md" />
-              <VerifiedBadge status={isVerified ? "verified" : isVerifyPending ? "pending" : "unverified"} txHash={verifiedMetrics?.on_chain_tx_hash} qualityTier={verifiedProof?.qualityTier} />
-              {story.story_type && story.story_type !== "personal_journal" ? <Badge variant="secondary">{getStoryTypeConfig(story.story_type).shortLabel}</Badge> : null}
+              <CanonicalBadge
+                storyId={storyId}
+                isCanonical={storyMetadata?.is_canonical ?? false}
+                isAuthor={isAuthor}
+                size="md"
+              />
+              <VerifiedBadge
+                status={
+                  isVerified
+                    ? "verified"
+                    : isVerifyPending
+                      ? "pending"
+                      : "unverified"
+                }
+                txHash={verifiedMetrics?.on_chain_tx_hash}
+                qualityTier={verifiedProof?.qualityTier}
+              />
+              {story.story_type && story.story_type !== "personal_journal" ? (
+                <Badge variant="secondary">
+                  {getStoryTypeConfig(story.story_type).shortLabel}
+                </Badge>
+              ) : null}
             </div>
-            <div className="reader-dates"><span><Calendar aria-hidden="true" />Memory date <time dateTime={story.story_date}>{new Date(story.story_date).toLocaleDateString(undefined, {year: "numeric", month: "long", day: "numeric"})}</time></span>
-              {new Date(story.story_date).toDateString() !== new Date(story.created_at).toDateString() ? <span>Recorded {new Date(story.created_at).toLocaleDateString()}</span> : null}
+            <div className="reader-dates">
+              <span>
+                <Calendar aria-hidden="true" />
+                Memory date{" "}
+                <time dateTime={story.story_date}>
+                  {new Date(story.story_date).toLocaleDateString(undefined, {
+                    year: "numeric",
+                    month: "long",
+                    day: "numeric",
+                    timeZone: "UTC",
+                  })}
+                </time>
+              </span>
+              {new Date(story.story_date).toDateString() !==
+              new Date(story.created_at).toDateString() ? (
+                <span>
+                  Recorded {new Date(story.created_at).toLocaleDateString()}
+                </span>
+              ) : null}
             </div>
-            {parentStory ? <Link href={"/story/" + parentStory.id} className="reader-parent"><ArrowLeft aria-hidden="true" /><span>Continues from: <span>{parentStory.title}</span></span></Link> : null}
+            {parentStory ? (
+              <Link href={"/story/" + parentStory.id} className="reader-parent">
+                <ArrowLeft aria-hidden="true" />
+                <span>
+                  Continues from: <span>{parentStory.title}</span>
+                </span>
+              </Link>
+            ) : null}
           </header>
           <CardContent className="reader-inner">
             {/* Author & Meta Row */}
             <div className="reader-byline">
               <div className="flex min-w-0 items-center gap-3">
                 <Avatar className="w-11 h-11 shrink-0">
-                  <AvatarImage src={story.author.avatar || undefined} alt={story.author.name || "Author"} />
+                  <AvatarImage
+                    src={story.author.avatar || undefined}
+                    alt={story.author.name || "Author"}
+                  />
                   <AvatarFallback>
                     {story.author.name?.charAt(0) || "U"}
                   </AvatarFallback>
@@ -652,7 +771,27 @@ export default function StoryPage({
               </div>
             </div>
 
-            {!isPaywalled ? <div className="reader-reading-tools"><span>Reading room</span><div role="group" aria-label="Reading text size"><button type="button" aria-pressed={!largeText} onClick={() => setLargeText(false)}>Standard text</button><button type="button" aria-pressed={largeText} onClick={() => setLargeText(true)}>Larger text</button></div></div> : null}
+            {!isPaywalled ? (
+              <div className="reader-reading-tools">
+                <span>Reading room</span>
+                <div role="group" aria-label="Reading text size">
+                  <button
+                    type="button"
+                    aria-pressed={!largeText}
+                    onClick={() => setLargeText(false)}
+                  >
+                    Standard text
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={largeText}
+                    onClick={() => setLargeText(true)}
+                  >
+                    Larger text
+                  </button>
+                </div>
+              </div>
+            ) : null}
             {/* Paywall Content Blocker */}
             {isPaywalled ? (
               <div className="space-y-6">
@@ -672,10 +811,13 @@ export default function StoryPage({
                     >
                       Unlock Story
                     </Button>
-                    <p className="text-xs text-muted-foreground">Paywall unlocking coming soon with USDC on mainnet</p>
+                    <p className="text-xs text-muted-foreground">
+                      Paywall unlocking coming soon with USDC on mainnet
+                    </p>
                   </div>
                   <div className="absolute inset-0 -z-10 opacity-10 blur-sm p-8 select-none overflow-hidden">
-                    {story.teaser || "This content is hidden behind a paywall..."}
+                    {story.teaser ||
+                      "This content is hidden behind a paywall..."}
                   </div>
                 </div>
                 {/* Verified metrics card for paywalled content - shows buyers what they're getting */}
@@ -704,36 +846,44 @@ export default function StoryPage({
                         const target = e.currentTarget;
                         target.style.display = "none";
                         const fallback = target.nextElementSibling;
-                        if (fallback) (fallback as HTMLElement).style.display = "block";
+                        if (fallback)
+                          (fallback as HTMLElement).style.display = "block";
                       }}
                     />
                     <span className="text-sm text-muted-foreground hidden">
-                      Voice recording unavailable. The audio file may have expired — try refreshing the page.
+                      Voice recording unavailable. The audio file may have
+                      expired — try refreshing the page.
                     </span>
                   </div>
                 )}
                 {story.hasAudio && !story.audio_url && isAuthor && (
                   <div className="bg-gray-100 dark:bg-gray-800 p-3 rounded-xl flex items-center gap-3 text-sm text-muted-foreground">
                     <Volume2 className="w-4 h-4 shrink-0" />
-                    <span>This story has a voice recording but the audio file could not be loaded.</span>
+                    <span>
+                      This story has a voice recording but the audio file could
+                      not be loaded.
+                    </span>
                   </div>
                 )}
                 {story.hasAudio && !isAuthor && (
                   <div className="bg-gray-100 dark:bg-gray-800 p-3 rounded-xl flex items-center gap-3 text-sm text-muted-foreground">
                     <Volume2 className="w-4 h-4 shrink-0" />
-                    <span>This story was voice-recorded. Audio is private to the author.</span>
+                    <span>
+                      This story was voice-recorded. Audio is private to the
+                      author.
+                    </span>
                   </div>
                 )}
-                <article className="reader-prose" aria-label="Story text" dir="auto">
+                <article
+                  className="reader-prose"
+                  aria-label="Story text"
+                  dir="auto"
+                >
                   {story.content}
                 </article>
                 <div className="flex flex-wrap gap-2 pt-4">
                   {story.tags.map((tag) => (
-                    <Badge
-                      key={tag}
-                      variant="secondary"
-                      className="reader-tag"
-                    >
+                    <Badge key={tag} variant="secondary" className="reader-tag">
                       #{tag}
                     </Badge>
                   ))}
@@ -767,7 +917,9 @@ export default function StoryPage({
                   className="opacity-50 cursor-not-allowed"
                 >
                   <Sparkles className="w-4 h-4 mr-2 text-yellow-500" /> Tip
-                  <span className="ml-1 text-[10px] uppercase tracking-wide text-muted-foreground">Soon</span>
+                  <span className="ml-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                    Soon
+                  </span>
                 </Button>
                 <Button
                   variant="outline"
@@ -775,9 +927,10 @@ export default function StoryPage({
                   title="NFT minting coming to mainnet"
                   className="opacity-50 cursor-not-allowed"
                 >
-                  <Sparkles className="w-4 h-4 mr-2" />{" "}
-                  Mint NFT
-                  <span className="ml-1 text-[10px] uppercase tracking-wide text-muted-foreground">Soon</span>
+                  <Sparkles className="w-4 h-4 mr-2" /> Mint NFT
+                  <span className="ml-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                    Soon
+                  </span>
                 </Button>
                 {isAuthor && (
                   <Button
@@ -788,10 +941,7 @@ export default function StoryPage({
                   </Button>
                 )}
               </div>
-              <Button
-                variant="ghost"
-                onClick={handleShare}
-              >
+              <Button variant="ghost" onClick={handleShare}>
                 <Share2 className="w-4 h-4 mr-2" /> Share
               </Button>
             </div>
@@ -801,7 +951,11 @@ export default function StoryPage({
 
       {/* AI Insights Section - only show when story content is accessible */}
       {isAuthor && !isPaywalled && story.content && (
-        <StoryInsights storyId={storyId} storyText={story.content} state={metadataState} />
+        <StoryInsights
+          storyId={storyId}
+          storyText={story.content}
+          state={metadataState}
+        />
       )}
 
       {/* Verified Metrics - show for all stories with CRE verification */}
@@ -815,14 +969,23 @@ export default function StoryPage({
       )}
 
       {/* Comments Section */}
-      <section className="reader-comments space-y-6" aria-labelledby="reader-comments-title">
-        <h2 id="reader-comments-title" className="text-2xl font-bold flex items-center gap-2">
+      <section
+        className="reader-comments space-y-6"
+        aria-labelledby="reader-comments-title"
+      >
+        <h2
+          id="reader-comments-title"
+          className="text-2xl font-bold flex items-center gap-2"
+        >
           <MessageCircle className="w-6 h-6" /> Comments ({comments.length})
         </h2>
         <Card className="p-4 bg-gray-50 dark:bg-gray-900/50 border-dashed">
           <div className="flex gap-4">
             <Avatar>
-              <AvatarImage src={authInfo?.avatar || undefined} alt="Your avatar" />
+              <AvatarImage
+                src={authInfo?.avatar || undefined}
+                alt="Your avatar"
+              />
               <AvatarFallback>ME</AvatarFallback>
             </Avatar>
             <div className="min-w-0 flex-1 space-y-2">
@@ -856,7 +1019,10 @@ export default function StoryPage({
             <Card key={c.id} className="border-0 shadow-sm">
               <CardContent className="p-4 flex gap-3">
                 <Avatar className="w-10 h-10">
-                  <AvatarImage src={c.author.avatar || undefined} alt={c.author.name || "Commenter"} />
+                  <AvatarImage
+                    src={c.author.avatar || undefined}
+                    alt={c.author.name || "Commenter"}
+                  />
                   <AvatarFallback>{c.author.name?.charAt(0)}</AvatarFallback>
                 </Avatar>
                 <div className="min-w-0">
@@ -888,7 +1054,8 @@ export default function StoryPage({
           <div className="py-6 text-center space-y-2">
             <Lock className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
             <p className="text-muted-foreground">
-              Paywall payments with USDC will be available when we launch on mainnet. Stay tuned!
+              Paywall payments with USDC will be available when we launch on
+              mainnet. Stay tuned!
             </p>
           </div>
         </DialogContent>
@@ -903,7 +1070,8 @@ export default function StoryPage({
           <div className="py-6 text-center space-y-2">
             <Sparkles className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
             <p className="text-muted-foreground">
-              Tipping with USDC is coming soon. You&apos;ll be able to support your favorite storytellers directly.
+              Tipping with USDC is coming soon. You&apos;ll be able to support
+              your favorite storytellers directly.
             </p>
           </div>
         </DialogContent>
