@@ -2,6 +2,11 @@
 .story-reader {
   color: var(--foreground);
 }
+.story-reader .card-insight {
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: none;
+}
 .reader-nav {
   display: flex;
   flex-wrap: wrap;

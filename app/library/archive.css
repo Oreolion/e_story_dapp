@@ -166,6 +166,9 @@
   background: transparent;
 }
 .archive-tabs [role="tab"] {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  overflow-wrap: normal;
   min-height: 44px;
   padding: 10px 14px;
   color: var(--muted-foreground);
@@ -208,6 +211,12 @@
   border-radius: 12px;
   background: var(--card);
   transition: border-color 0.15s ease;
+}
+.archive-entry:only-child {
+  grid-column: 1 / -1;
+}
+.archive-entry-excerpt {
+  max-width: 75ch;
 }
 .archive-entry:hover {
   border-color: hsl(var(--memory-500));

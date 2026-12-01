@@ -298,10 +298,9 @@ test("Archive collections keep create, navigate and delete controls separate; bo
   const state = await fixture(page, baseURL!);
   await page.goto("/library");
   await page.getByRole("tab", { name: "Books", exact: true }).click();
-  await expect(page.getByRole("link", { name: book.title })).toHaveAttribute(
-    "href",
-    `/books/${book.id}`,
-  );
+  await expect(
+    page.getByRole("link", { name: book.title, exact: true }),
+  ).toHaveAttribute("href", `/books/${book.id}`);
   await page.getByRole("tab", { name: "Collections", exact: true }).click();
   await page
     .getByRole("button", { name: "New Collection", exact: true })
@@ -406,6 +405,10 @@ test("reader hides author controls and private audio from other readers and pres
     page.getByRole("button", { name: "Continue Story", exact: true }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Follow", exact: true }).click();
+  await expect.poll(() => state.writes).toEqual(["/api/social/follow"]);
+  await expect(
+    page.getByRole("button", { name: "Following", exact: true }),
+  ).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Following", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -509,6 +512,15 @@ test("captures compiled Archive and reader in both themes on desktop and mobile"
         await expect(
           page.getByRole("article", { name: "Story text" }),
         ).toBeVisible();
+      if (name === "archive") {
+        for (const tab of await page.getByRole("tab").all()) {
+          // Keep whole labels on usable rows, rather than squeezing seven
+          // tabs into one line and breaking their words on small screens.
+          const box = await tab.boundingBox();
+          expect(box?.height).toBeGreaterThanOrEqual(44);
+          expect(box?.height).toBeLessThan(60);
+        }
+      }
       for (const dark of [true, false]) {
         await page.evaluate(
           (value) => document.documentElement.classList.toggle("dark", value),
