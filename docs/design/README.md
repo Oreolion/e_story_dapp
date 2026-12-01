@@ -1,5 +1,7 @@
 # Design documentation
 
+- [Archive and story reader upgrade](ARCHIVE_AND_READER_UPGRADE.md): personal library, reading room, preserved controls and verification scope.
+
 - [Home feed and story cards: The Living Anthology](HOME_FEED_AND_CARDS_DESIGN_PLAN.md): November 29 proposal for a more expressive, brand-preserving reading experience; review before application implementation.
 
 - [Landing, Home feed and recorder rework](LANDING_FEED_RECORDER_REWORK_PLAN.md): current brand-preserving direction and acceptance criteria. This supersedes earlier proposals to replace the brand or logo.

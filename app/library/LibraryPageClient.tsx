@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import Link from "next/link";
+import { ArchiveEntryCard, type LibraryItem, type StoryEntry } from "@/components/archive/ArchiveEntryCard";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { toast } from "react-hot-toast";
 
 import { useApp } from "../../components/Provider";
@@ -40,16 +42,10 @@ import {
   BookOpen,
   Search,
   Calendar,
-  Heart,
-  Eye,
-  Download,
-  Share2,
   Plus,
   Sparkles,
   FileText,
-  Volume2,
   Loader2,
-  CheckCircle2,
   X,
   Archive,
   Globe,
@@ -62,41 +58,13 @@ import {
   Trash2,
 } from "lucide-react";
 import { BrandedLoader } from "@/components/ui/branded-loader";
-import { moodColors, StoryWithMetadata, StoryCollection } from "../types/index";
+import { StoryWithMetadata } from "../types/index";
 
 // Import pattern components
 import { ThemesView } from "@/components/patterns/ThemesView";
 import { DomainsView } from "@/components/patterns/DomainsView";
 
 // --- Types ---
-interface BaseEntry {
-  id: string;
-  title: string;
-  created_at: string;
-  likes: number;
-  views: number;
-  mood?: string;
-  tags?: string[];
-}
-
-interface StoryEntry extends BaseEntry {
-  type: "entry";
-  content: string;
-  has_audio: boolean;
-  audio_url: string | null;
-  is_public: boolean;
-  story_date: string;
-}
-
-interface BookEntry extends BaseEntry {
-  type: "book";
-  description: string;
-  story_ids: string[];
-  ipfs_hash?: string;
-}
-
-type LibraryItem = StoryEntry | BookEntry;
-
 interface MonthGroup {
   key: string; // "2026-03"
   label: string; // "March 2026"
@@ -422,76 +390,35 @@ export default function LibraryPage() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-8">
-      {/* Header */}
-      <div className="text-center space-y-4">
-        <motion.div
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          className="w-16 h-16 mx-auto bg-gradient-to-r from-[hsl(var(--memory-600))] to-[hsl(var(--insight-600))] rounded-full flex items-center justify-center shadow-lg"
-        >
-          <Archive className="w-8 h-8 text-white" />
-        </motion.div>
-        <h1 className="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white">
-          Your <span className="text-gradient-memory">Archive</span>
-        </h1>
-        <p className="text-lg text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
-          All your story entries, patterns, and compiled books
-        </p>
-      </div>
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[
-          { label: "Total Stories", value: entries.filter((e) => e.type === "entry").length, icon: FileText },
-          { label: "Key Moments", value: canonicalStories.length, icon: Star },
-          { label: "Books Created", value: entries.filter((e) => e.type === "book").length, icon: BookOpen },
-          { label: "Months Active", value: monthGroups.length, icon: Calendar },
-        ].map((stat, index) => {
-          const Icon = stat.icon;
-          const iconColors = [
-            "text-[hsl(var(--memory-500))]",
-            "text-[hsl(var(--story-500))]",
-            "text-[hsl(var(--insight-500))]",
-            "text-[hsl(var(--growth-500))]",
-          ];
-          return (
-            <motion.div
-              key={stat.label}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.1 }}
-            >
-              <Card className="card-elevated text-center rounded-xl">
-                <CardContent className="pt-6">
-                  <Icon className={`w-6 h-6 mx-auto mb-2 ${iconColors[index]}`} />
-                  <div className="text-xl font-bold text-gray-900 dark:text-white">{stat.value}</div>
-                  <div className="text-sm text-gray-600 dark:text-gray-400">{stat.label}</div>
-                </CardContent>
-              </Card>
-            </motion.div>
-          );
-        })}
-      </div>
-
-      {/* Search Bar */}
-      <Card className="card-elevated rounded-xl">
-        <CardContent className="pt-6">
-          <div className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-            <Input
-              placeholder="Search your stories, tags, or content..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-            />
+    <MotionConfig reducedMotion="user"><div className="story-archive max-w-6xl mx-auto space-y-8">
+      <header className="archive-masthead">
+        <div>
+          <p className="archive-eyebrow"><Archive aria-hidden="true" /> Your personal library</p>
+          <h1>Your <span>Archive</span></h1>
+          <p className="archive-intro">A life, collected in stories. Revisit a moment, find a thread, or begin the next chapter.</p>
+          <div className="archive-header-actions">
+            <Button asChild><Link href="/record"><Plus aria-hidden="true" className="w-4 h-4 mr-2" />New Entry</Link></Button>
+            <Button variant="outline" onClick={handleStartCompile} disabled={isCompiling}><BookOpen aria-hidden="true" className="w-4 h-4 mr-2" />Compile Book</Button>
           </div>
-        </CardContent>
-      </Card>
-
+        </div>
+        <div className="archive-colophon" aria-hidden="true"><div className="archive-colophon-lines" /><BookOpen /><span>Every story<br />has a place here.</span></div>
+      </header>
+      <dl className="archive-summary" aria-label="Archive overview">
+        {[
+          { label: "Total Stories", value: entries.filter(e => e.type === "entry").length },
+          { label: "Key Moments", value: canonicalStories.length },
+          { label: "Books Created", value: entries.filter(e => e.type === "book").length },
+          { label: "Months Active", value: groupByMonth(entries).length },
+        ].map(stat => <div key={stat.label}><dt>{stat.label}</dt><dd>{isLoading ? "—" : stat.value}</dd></div>)}
+      </dl>
+      <div className="archive-search">
+        <Search aria-hidden="true" />
+        <Input type="search" aria-label="Search your archive" placeholder="Find a story, a word, a memory..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
+        {searchQuery ? <button type="button" aria-label="Clear archive search" onClick={() => setSearchQuery("")}><X aria-hidden="true" /></button> : null}
+      </div>
       {/* Main Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid h-auto w-full grid-cols-2 min-[390px]:grid-cols-4 lg:grid-cols-7 gap-1 mb-6">
+        <TabsList aria-label="Browse archive" className="archive-tabs">
           <TabsTrigger value="all" className="text-xs sm:text-sm">
             <FileText className="w-4 h-4 mr-1 hidden sm:inline" /> All
           </TabsTrigger>
@@ -617,8 +544,7 @@ export default function LibraryPage() {
                       transition={{ delay: index * 0.05 }}
                     >
                       <Card
-                        className="card-elevated rounded-xl cursor-pointer hover:shadow-lg hover:-translate-y-0.5 transition-all group"
-                        onClick={() => router.push(`/library/collections/${col.id}`)}
+                        className="archive-collection rounded-xl group"
                       >
                         <CardContent className="p-4 space-y-3">
                           <div className="flex items-start gap-3">
@@ -627,9 +553,9 @@ export default function LibraryPage() {
                             </div>
                             <div className="flex-1 min-w-0">
                               <h3 className="font-semibold text-gray-900 dark:text-white line-clamp-1 group-hover:text-[hsl(var(--memory-500))] transition-colors">
-                                {col.title}
+                                <Link href={`/library/collections/${encodeURIComponent(col.id)}`}>{col.title}</Link>
                               </h3>
-                              <div className="flex items-center gap-2 mt-1 text-xs text-gray-500 dark:text-gray-400">
+                              <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-muted-foreground">
                                 <span>{col.story_count} {col.story_count === 1 ? "story" : "stories"}</span>
                                 <span className="w-1 h-1 rounded-full bg-gray-300" />
                                 <span>{new Date(col.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
@@ -643,7 +569,9 @@ export default function LibraryPage() {
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="opacity-0 group-hover:opacity-100 transition-opacity h-8 w-8 p-0"
+                              aria-label={`Delete collection: ${col.title}`}
+                              disabled={deleteCollection.isPending}
+                              className="shrink-0 h-11 w-11 p-0"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 handleDeleteCollection(col.id);
@@ -676,14 +604,13 @@ export default function LibraryPage() {
               <AnimatePresence mode="popLayout">
                 {filteredEntries
                   .filter((e) => e.type === "book")
-                  .map((entry, index) => (
-                    <StoryCard
+                  .map((entry) => (
+                    <ArchiveEntryCard
                       key={entry.id}
                       entry={entry}
-                      index={index}
                       isCompiling={false}
                       isSelected={false}
-                      onClick={() => handleCardClick(entry)}
+                      onSelect={() => handleCardClick(entry)}
                     />
                   ))}
               </AnimatePresence>
@@ -894,7 +821,7 @@ export default function LibraryPage() {
             </Button>
             <Button
               onClick={handleCreateCollection}
-              disabled={!newCollectionTitle.trim()}
+              disabled={createCollection.isPending || !newCollectionTitle.trim()}
               className="bg-gradient-to-r from-[hsl(var(--memory-600))] to-[hsl(var(--insight-600))]"
             >
               <FolderOpen className="w-4 h-4 mr-2" /> Create Collection
@@ -902,7 +829,7 @@ export default function LibraryPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </div></MotionConfig>
   );
 }
 
@@ -934,7 +861,9 @@ function MonthSection({
       {/* Month Header */}
       <button
         onClick={onToggle}
-        className="w-full flex items-center gap-3 mb-4 group cursor-pointer"
+        aria-expanded={!isCollapsed}
+        aria-label={`${group.label}, ${group.entries.length} entries`}
+        className="archive-month-toggle"
       >
         {/* Timeline dot */}
         <div
@@ -945,7 +874,7 @@ function MonthSection({
           }`}
         />
         {/* Timeline line */}
-        <div className="flex-1 flex items-center gap-3">
+        <div className="min-w-0 flex-1 flex flex-wrap items-center gap-3">
           <h2
             className={`text-lg font-bold ${
               isCurrent
@@ -986,16 +915,15 @@ function MonthSection({
             transition={{ duration: 0.25 }}
             className="overflow-hidden"
           >
-            <div className="ml-6 border-l-2 border-gray-200 dark:border-gray-700 pl-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {group.entries.map((entry, index) => (
-                  <StoryCard
+            <div className="archive-month-entries">
+              <div className="archive-entry-grid">
+                {group.entries.map((entry) => (
+                  <ArchiveEntryCard
                     key={entry.id}
                     entry={entry}
-                    index={index}
                     isCompiling={isCompiling}
                     isSelected={selectedStoryIds.has(entry.id)}
-                    onClick={() => onCardClick(entry)}
+                    onSelect={() => onCardClick(entry)}
                   />
                 ))}
               </div>
@@ -1008,149 +936,6 @@ function MonthSection({
 }
 
 // ─── Story Card Component ─────────────────────────────────────────────
-
-function StoryCard({
-  entry,
-  index,
-  isCompiling,
-  isSelected,
-  onClick,
-}: {
-  entry: LibraryItem;
-  index: number;
-  isCompiling: boolean;
-  isSelected: boolean;
-  onClick: () => void;
-}) {
-  const entryDate = entry.type === "entry" ? entry.story_date : entry.created_at;
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      transition={{ delay: index * 0.03, duration: 0.2 }}
-      layout
-    >
-      <Card
-        className={`h-full card-elevated transition-all duration-200 relative overflow-hidden group rounded-xl
-          ${
-            isCompiling && entry.type === "entry"
-              ? "cursor-pointer hover:ring-2 hover:ring-[hsl(var(--memory-500))]"
-              : "cursor-pointer hover:shadow-lg hover:-translate-y-0.5"
-          }
-          ${isSelected ? "ring-2 ring-[hsl(var(--memory-600))] bg-[hsl(var(--memory-500)/0.1)]" : ""}
-        `}
-        onClick={onClick}
-      >
-        {/* Selection Indicator */}
-        {isCompiling && entry.type === "entry" && (
-          <div className="absolute top-3 right-3 z-10">
-            <div
-              className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors
-              ${
-                isSelected
-                  ? "bg-[hsl(var(--memory-600))] border-[hsl(var(--memory-600))]"
-                  : "border-gray-300 bg-white/80 dark:bg-gray-800/80"
-              }`}
-            >
-              {isSelected && <CheckCircle2 className="w-4 h-4 text-white" />}
-            </div>
-          </div>
-        )}
-
-        <CardContent className="p-4 space-y-3">
-          {/* Top row: icon + title + badges */}
-          <div className="flex items-start gap-3">
-            <div
-              className={`p-2 rounded-lg flex-shrink-0 ${
-                entry.type === "book"
-                  ? "bg-[hsl(var(--insight-500)/0.1)]"
-                  : "bg-[hsl(var(--memory-500)/0.1)]"
-              }`}
-            >
-              {entry.type === "book" ? (
-                <BookOpen className="w-4 h-4 text-[hsl(var(--insight-500))]" />
-              ) : (
-                <FileText className="w-4 h-4 text-[hsl(var(--memory-500))]" />
-              )}
-            </div>
-            <div className="flex-1 min-w-0">
-              <h3 className="font-semibold text-gray-900 dark:text-white line-clamp-1 group-hover:text-[hsl(var(--memory-500))] transition-colors">
-                {entry.title}
-              </h3>
-              <div className="flex items-center gap-2 mt-1 text-xs text-gray-500 dark:text-gray-400">
-                <span>
-                  {new Date(entryDate).toLocaleDateString(undefined, {
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </span>
-                {entry.type === "entry" && entry.has_audio && (
-                  <Volume2 className="w-3 h-3 text-[hsl(var(--growth-500))]" />
-                )}
-                {entry.type === "entry" && (
-                  <>
-                    {entry.is_public ? (
-                      <Globe className="w-3 h-3 text-emerald-500" />
-                    ) : (
-                      <Lock className="w-3 h-3 text-gray-400" />
-                    )}
-                  </>
-                )}
-                {entry.type === "book" && (
-                  <span className="text-[hsl(var(--insight-500))]">
-                    {entry.story_ids.length} stories
-                  </span>
-                )}
-              </div>
-            </div>
-            {entry.mood && entry.mood !== "neutral" && (
-              <Badge variant="secondary" className={`text-xs ${moodColors[entry.mood] || ""}`}>
-                {entry.mood}
-              </Badge>
-            )}
-          </div>
-
-          {/* Content preview */}
-          <p className="text-sm text-gray-600 dark:text-gray-300 line-clamp-2 leading-relaxed">
-            {entry.type === "entry" ? entry.content : entry.description}
-          </p>
-
-          {/* Tags */}
-          {entry.tags && entry.tags.length > 0 && entry.tags[0] !== "compilation" && (
-            <div className="flex flex-wrap gap-1">
-              {entry.tags.slice(0, 3).map((tag) => (
-                <Badge key={tag} variant="outline" className="text-[10px] px-1.5 py-0">
-                  #{tag}
-                </Badge>
-              ))}
-            </div>
-          )}
-
-          {/* Footer stats */}
-          {!isCompiling && (
-            <div className="flex items-center gap-3 pt-2 border-t border-gray-100 dark:border-gray-800 text-xs text-gray-500 dark:text-gray-400">
-              <span className="flex items-center gap-1">
-                <Eye className="w-3 h-3" /> {entry.views}
-              </span>
-              <span className="flex items-center gap-1">
-                <Heart className="w-3 h-3" /> {entry.likes}
-              </span>
-              <span className="flex-1" />
-              <Share2 className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
-              {entry.type === "book" && (
-                <Download className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-[hsl(var(--insight-500))]" />
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </motion.div>
-  );
-}
-
-// ─── Canonical Story Card ─────────────────────────────────────────────
 
 function CanonicalStoryCard({
   story,
@@ -1170,8 +955,7 @@ function CanonicalStoryCard({
       layout
     >
       <Card
-        className="h-full card-canonical transition-all duration-300 cursor-pointer hover-glow-canonical bg-[hsl(var(--story-500)/0.05)] rounded-xl"
-        onClick={onClick}
+        className="h-full card-canonical bg-[hsl(var(--story-500)/0.05)] rounded-xl"
       >
         <CardHeader>
           <div className="flex items-start justify-between">
@@ -1183,7 +967,7 @@ function CanonicalStoryCard({
                 </Badge>
               </div>
               <CardTitle className="text-xl line-clamp-1 group-hover:text-[hsl(var(--story-500))] transition-colors">
-                {story.title}
+                <button type="button" className="text-left min-h-11" onClick={onClick}>{story.title}</button>
               </CardTitle>
             </div>
           </div>
