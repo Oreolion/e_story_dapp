@@ -22,10 +22,21 @@ describe("author-controlled guided interviews", () => {
     vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
     vi.stubGlobal("MediaRecorder", class {});
     vi.stubGlobal("fetch", vi.fn());
-    const props = { ownerId: "owner-a", active: true, onAddToStory: vi.fn() };
+    const activity = vi.fn();
+    const props = {
+      ownerId: "owner-a",
+      active: true,
+      onAddToStory: vi.fn(),
+      onActivityChange: activity,
+    };
     const view = render(<GuidedInterview {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "Record an answer" }));
+    expect(
+      screen.getByRole("button", { name: "Waiting for microphone permission" }),
+    ).toBeDisabled();
+    expect(activity).toHaveBeenLastCalledWith(true);
     view.rerender(<GuidedInterview {...props} active={false} />);
+    expect(activity).toHaveBeenLastCalledWith(false);
     view.rerender(<GuidedInterview {...props} />);
     permit({ getTracks: () => [{ stop }] } as unknown as MediaStream);
     await waitFor(() => expect(stop).toHaveBeenCalled());

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import RecordPage from "./RecordPageClient";
+import "./studio.css";
 
 export const metadata: Metadata = {
   title: "Record Your Story",
   description:
-    "Capture your thoughts and experiences with AI-powered voice transcription. Record, enhance, and save your stories permanently on the blockchain.",
+    "Record a monologue, follow a guided interview, or write your story. Review your words and choose private saving or public sharing.",
   openGraph: {
     title: "Record Your Story | eStories",
     description:
