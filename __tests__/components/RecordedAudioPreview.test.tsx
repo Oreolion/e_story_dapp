@@ -47,7 +47,11 @@ describe("local recording preview", () => {
   });
 
   it("keeps a usable explanation when local preview URLs are unavailable", () => {
-    vi.stubGlobal("URL", class extends URL {});
+    class PreviewUnavailableURL extends URL {}
+    Object.defineProperty(PreviewUnavailableURL, "createObjectURL", {
+      value: undefined,
+    });
+    vi.stubGlobal("URL", PreviewUnavailableURL);
     render(<RecordedAudioPreview blob={new Blob(["audio"])} />);
     expect(
       screen.getByText("Audio preview is unavailable in this browser."),

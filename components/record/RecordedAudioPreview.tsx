@@ -41,8 +41,9 @@ export function RecordedAudioPreview({ blob }: { blob: Blob }) {
         <p>Audio preview is unavailable in this browser.</p>
       )}
       <p>
-        This audio stays in this tab until you save a public story. Download a
-        copy before leaving; audio is not restored with text drafts.
+        This is a local preview. Audio is sent for transcription when you stop
+        recording. Download a copy before leaving; audio is not restored with
+        text drafts.
       </p>
     </section>
   );
