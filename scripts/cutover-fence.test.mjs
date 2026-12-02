@@ -181,6 +181,9 @@ test('real Data API fence, in-flight boundary, identity conflicts and recovery',
     assert.throws(() => sql(source('open-candidate')), /ISOLATED_CUTOVER_DOCKER_OPERATION_FAILED/);
     sql("ALTER ROLE authenticator IN DATABASE postgres RESET pgrst.db_pre_request;");
     sql(source('hold-candidate'));
+    // PostgREST reloads role settings asynchronously after the SQL NOTIFY.
+    // As with pause/resume above, observe convergence before testing the hold.
+    await eventually(async () => (await request('authenticated')).status === 503);
     assert.equal((await request('authenticated')).status,503);
     assert.equal((await request('service_role','/rpc/istory_retain_payment_callback','POST',{ p_receipt: retained }, admission)).status,200);
     assert.equal(sql('SELECT count(*) FROM public.cutover_fixture;'),'3');
