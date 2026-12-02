@@ -189,7 +189,11 @@ test("guided dialogue is optional, preserves answers through AI failure and adds
     "My fictional journey began at a small station.",
   );
   await page.getByRole("button", { name: "Next AI question" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "AI assistance is temporarily unavailable" }),
+  ).toBeVisible();
   await expect(
     page.getByText("My fictional journey began at a small station.", {
       exact: true,
@@ -252,9 +256,9 @@ test("microphone denial keeps writing usable; captured audio has a local preview
   await page
     .getByRole("button", { name: "Start recording", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Microphone access is unavailable",
-  );
+  await expect(
+    page.locator(".studio-workspace").getByRole("alert"),
+  ).toContainText("Microphone access is unavailable");
   await page
     .getByLabel("Title", { exact: true })
     .fill("A recorded fictional memory");
@@ -325,6 +329,7 @@ test("studio layouts retain both capture modes without horizontal overflow on de
             () => document.documentElement.scrollWidth <= innerWidth,
           ),
         ).toBe(true);
+        await page.evaluate(() => window.scrollTo(0, 0));
         await page.screenshot({
           path: testInfo.outputPath(
             `studio-${mode === "Monologue" ? "voice" : "dialogue"}-${width}-${theme}.png`,

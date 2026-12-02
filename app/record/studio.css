@@ -78,6 +78,8 @@
   font-weight: 600;
 }
 .studio-path li > span {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-family: Georgia, serif;
   font-size: 1.7rem;
   font-weight: 400;
