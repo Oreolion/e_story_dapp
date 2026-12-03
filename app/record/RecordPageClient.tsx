@@ -1,5 +1,6 @@
 "use client";
 import { RecorderControl } from "@/components/record/RecorderControl";
+import { RecordedAudioPreview } from "@/components/record/RecordedAudioPreview";
 import { GuidedInterview } from "@/components/story/GuidedInterview";
 import { AuthModal } from "@/components/AuthModal";
 import { z } from "zod";
@@ -39,12 +40,10 @@ import {
 } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label"; // Added Label for better UX
 import {
   Mic,
-  Square,
   Save,
   Wand2,
   FileText,
@@ -62,6 +61,8 @@ import {
   Users,
   Feather,
   CheckCircle2,
+  MessagesSquare,
+  ArrowDown,
 } from "lucide-react";
 
 const STORY_TYPE_ICONS: Record<
@@ -129,6 +130,12 @@ function RecordStudio() {
     "monologue",
   );
   const [showLogin, setShowLogin] = useState(false);
+  const [interviewBusy, setInterviewBusy] = useState(false);
+  const [captureError, setCaptureError] = useState("");
+  const [draftStatus, setDraftStatus] = useState<
+    "empty" | "pending" | "saved" | "unavailable"
+  >("empty");
+  const [draftRecovered, setDraftRecovered] = useState(false);
   const [requestingMicrophone, setRequestingMicrophone] = useState(false);
   // State Management
   const [isRecording, setIsRecording] = useState(false);
@@ -154,7 +161,9 @@ function RecordStudio() {
   const [preEnhanceText, setPreEnhanceText] = useState<string | null>(null);
 
   // Derived: anything in-flight blocks the mic button
-  const isBusy = isTranscribing || isEnhancing || isSaving || requestingMicrophone;
+  const isBusy =
+    isTranscribing || isEnhancing || isSaving || requestingMicrophone;
+  const editorBusy = isBusy || isRecording || interviewBusy;
 
   // Refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -163,6 +172,8 @@ function RecordStudio() {
   const mountedRef = useRef(true);
   const startingRecordingRef = useRef(false);
   const recordingStreamRef = useRef<MediaStream | null>(null);
+  const savingRef = useRef(false);
+  const speechRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   // Use centralized auth token from AuthProvider
   const { getAccessToken } = useAuth();
@@ -173,6 +184,7 @@ function RecordStudio() {
     ? `estories_record_v2:${authInfo.id}:${parentStoryId ?? "new"}`
     : null;
   const [draftReady, setDraftReady] = useState(false);
+  const draftLoadFailed = useRef(false);
   useEffect(() => {
     try {
       const raw = DRAFT_KEY && sessionStorage.getItem(DRAFT_KEY);
@@ -195,44 +207,83 @@ function RecordStudio() {
         setStoryDate(draft.storyDate);
         setIsPublic(draft.isPublic);
         setStoryType(draft.storyType as StoryType);
+        setDraftRecovered(
+          !!draft.transcribedText.trim() || !!draft.entryTitle.trim(),
+        );
       }
     } catch {
-      /* A corrupt or unavailable draft must not block editing. */
+      draftLoadFailed.current = true;
+      setDraftStatus("unavailable");
     }
     setDraftReady(true);
   }, [DRAFT_KEY]);
-  const saveDraft = useCallback(() => {
-    if (!DRAFT_KEY || !draftReady) return;
-    try {
-      if (!transcribedText.trim() && !entryTitle.trim())
-        sessionStorage.removeItem(DRAFT_KEY);
-      else
-        sessionStorage.setItem(
-          DRAFT_KEY,
-          JSON.stringify({
-            transcribedText,
-            entryTitle,
-            storyDate,
-            isPublic,
-            storyType,
-          }),
-        );
-    } catch {
-      /* Storage may be blocked or full; the editor stays usable. */
-    }
-  }, [
-    DRAFT_KEY,
-    draftReady,
-    transcribedText,
-    entryTitle,
-    storyDate,
-    isPublic,
-    storyType,
-  ]);
+  const saveDraft = useCallback(
+    (report = true) => {
+      if (!DRAFT_KEY || !draftReady) return;
+      if (
+        draftLoadFailed.current &&
+        !transcribedText.trim() &&
+        !entryTitle.trim()
+      )
+        return;
+      try {
+        if (!transcribedText.trim() && !entryTitle.trim())
+          sessionStorage.removeItem(DRAFT_KEY);
+        else
+          sessionStorage.setItem(
+            DRAFT_KEY,
+            JSON.stringify({
+              transcribedText,
+              entryTitle,
+              storyDate,
+              isPublic,
+              storyType,
+            }),
+          );
+        draftLoadFailed.current = false;
+        if (report)
+          setDraftStatus(
+            transcribedText.trim() || entryTitle.trim() ? "saved" : "empty",
+          );
+      } catch {
+        if (report) setDraftStatus("unavailable");
+      }
+    },
+    [
+      DRAFT_KEY,
+      draftReady,
+      transcribedText,
+      entryTitle,
+      storyDate,
+      isPublic,
+      storyType,
+    ],
+  );
   useEffect(() => {
-    const timer = setTimeout(saveDraft, 500);
+    if (
+      draftReady &&
+      DRAFT_KEY &&
+      (transcribedText.trim() || entryTitle.trim())
+    )
+      setDraftStatus("pending");
+    const timer = setTimeout(() => saveDraft(), 500);
     return () => clearTimeout(timer);
-  }, [saveDraft]);
+  }, [saveDraft, draftReady, DRAFT_KEY, transcribedText, entryTitle]);
+  const flushDraft = useRef(() => {});
+  flushDraft.current = () => saveDraft(false);
+  useEffect(() => {
+    const flush = () => flushDraft.current();
+    const onVisibility = () => {
+      if (document.hidden) flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+      flush();
+    };
+  }, []);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -246,6 +297,7 @@ function RecordStudio() {
       if (durationIntervalRef.current)
         clearInterval(durationIntervalRef.current);
       recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+      if (speechRef.current) window.speechSynthesis?.cancel();
     };
   }, []);
 
@@ -265,7 +317,18 @@ function RecordStudio() {
     if (startingRecordingRef.current || isRecording || isBusy) return;
     startingRecordingRef.current = true;
     setRequestingMicrophone(true);
+    setCaptureError("");
     try {
+      if (
+        !navigator.mediaDevices?.getUserMedia ||
+        typeof MediaRecorder === "undefined"
+      )
+        throw new Error("Recording unavailable");
+      if (speechRef.current) {
+        window.speechSynthesis?.cancel();
+        setIsPlayingTTS(false);
+        speechRef.current = null;
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -304,6 +367,12 @@ function RecordStudio() {
       );
       toast.success("Recording started");
     } catch (error) {
+      recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+      recordingStreamRef.current = null;
+      if (mountedRef.current)
+        setCaptureError(
+          "Microphone access is unavailable. Check your browser permission, or type your story below.",
+        );
       console.error("Error starting recording:", error);
       toast.error("Failed to access microphone.");
     } finally {
@@ -434,14 +503,24 @@ function RecordStudio() {
 
   // --- 4. Text-to-Speech ---
   const toggleTTS = () => {
+    if (
+      !window.speechSynthesis ||
+      typeof SpeechSynthesisUtterance === "undefined"
+    ) {
+      toast.error("Read aloud is unavailable in this browser.");
+      return;
+    }
     if (isPlayingTTS) {
       window.speechSynthesis.cancel();
       setIsPlayingTTS(false);
     } else {
       if (!transcribedText.trim()) return;
       const utterance = new SpeechSynthesisUtterance(transcribedText);
-      utterance.onend = () => setIsPlayingTTS(false);
-      utterance.onerror = () => setIsPlayingTTS(false);
+      speechRef.current = utterance;
+      utterance.onend = utterance.onerror = () => {
+        speechRef.current = null;
+        if (mountedRef.current) setIsPlayingTTS(false);
+      };
       window.speechSynthesis.speak(utterance);
       setIsPlayingTTS(true);
     }
@@ -449,11 +528,13 @@ function RecordStudio() {
 
   // --- 5. Save Logic (IPFS + Supabase + Backdating) ---
   const saveEntry = async () => {
+    if (savingRef.current || editorBusy) return;
     if (!authInfo) return toast.error("Please sign in.");
     if (!authInfo.id) return toast.error("User ID missing.");
     if (!transcribedText.trim() || !entryTitle.trim())
       return toast.error("Story is empty.");
 
+    savingRef.current = true;
     setIsSaving(true);
 
     const promiseToSave = async () => {
@@ -612,6 +693,7 @@ function RecordStudio() {
         ? "Publishing public story..."
         : "Saving private story...",
       success: (result) => {
+        savingRef.current = false;
         setIsSaving(false);
         setTranscribedText("");
         setEntryTitle("");
@@ -634,6 +716,7 @@ function RecordStudio() {
         return result.message;
       },
       error: (err) => {
+        savingRef.current = false;
         setIsSaving(false);
         return err?.message || "Failed to save";
       },
@@ -668,285 +751,281 @@ function RecordStudio() {
   }
 
   return (
-    <div className="min-w-0 max-w-4xl mx-auto space-y-8 pb-20">
-      <div className="text-center space-y-4">
-        <h1 className="font-display text-3xl md:text-4xl text-foreground">
-          Record Your <span className="text-primary">Story</span>
-        </h1>
-        <p className="text-lg text-gray-600 dark:text-gray-300 max-w-2xl mx-auto">
-          Speak freely, follow a question, or start with a blank page.
-        </p>
-      </div>
+    <div className="studio-workspace">
+      <header className="studio-masthead">
+        <div>
+          <p className="studio-eyebrow">
+            <Feather aria-hidden="true" /> Your story studio
+          </p>
+          <h1>
+            Record Your <span>Story</span>
+          </h1>
+          <p className="studio-intro">
+            Speak freely, follow a question, or start with a blank page. The
+            story stays yours.
+          </p>
+        </div>
+        <div
+          className="studio-draft-status"
+          role="status"
+          data-state={draftStatus}
+        >
+          {draftStatus === "pending" ? (
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+          ) : (
+            <FileText aria-hidden="true" className="size-4" />
+          )}
+          <span>
+            {draftStatus === "saved"
+              ? "Draft kept in this tab"
+              : draftStatus === "pending"
+                ? "Keeping your draft…"
+                : draftStatus === "unavailable"
+                  ? "Browser draft unavailable"
+                  : "Make room for a memory"}
+          </span>
+        </div>
+      </header>
 
-      <fieldset
-        className="grid sm:grid-cols-2 gap-3"
-        disabled={isRecording || isBusy || requestingMicrophone}
-      >
-        <legend className="text-sm font-medium mb-3">
-          How would you like to tell it?
-        </legend>
+      <ol className="studio-path" aria-label="Create a story">
+        <li>
+          <span>01</span>
+          <div>
+            Find your words<small>Record, write, or answer a question</small>
+          </div>
+        </li>
+        <li>
+          <span>02</span>
+          <div>
+            Make it yours<small>Review the text, then choose how to save</small>
+          </div>
+        </li>
+      </ol>
+
+      <fieldset className="studio-modes" disabled={editorBusy}>
+        <legend>How would you like to tell it?</legend>
         {(
           [
             {
               value: "monologue",
               title: "Monologue",
-              detail: "Speak freely, or write in your own words.",
+              detail:
+                "Follow your own thread. Speak freely or write at your own pace.",
+              Icon: Mic,
             },
             {
               value: "interview",
               title: "Guided interview",
-              detail: "One question at a time, with optional AI follow-ups.",
+              detail:
+                "A dialogue, one question at a time. AI follow-ups are optional.",
+              Icon: MessagesSquare,
             },
           ] as const
-        ).map((mode) => (
+        ).map(({ value, title, detail, Icon }) => (
           <label
-            key={mode.value}
-            className={`flex gap-3 p-4 border rounded-xl cursor-pointer bg-card ${captureMode === mode.value ? "border-primary" : ""}`}
+            key={value}
+            className="studio-mode"
+            data-selected={captureMode === value}
           >
             <input
-              className="mt-1 accent-[var(--primary)]"
               type="radio"
               name="capture-mode"
-              value={mode.value}
-              checked={captureMode === mode.value}
-              onChange={() => setCaptureMode(mode.value)}
+              value={value}
+              checked={captureMode === value}
+              onChange={() => setCaptureMode(value)}
             />
+            <Icon aria-hidden="true" className="studio-mode-icon" />
             <span>
-              <span className="block font-medium">{mode.title}</span>
-              <span className="text-sm text-muted-foreground">
-                {mode.detail}
-              </span>
+              <strong>{title}</strong>
+              <span>{detail}</span>
             </span>
           </label>
         ))}
       </fieldset>
-      {authInfo && (
+      {authInfo ? (
         <GuidedInterview
           key={authInfo.id}
           ownerId={authInfo.id}
           active={captureMode === "interview"}
           disabled={isBusy}
+          onActivityChange={setInterviewBusy}
           onAddToStory={(turns) =>
             setTranscribedText((previous) =>
               appendInterviewTurns(previous, turns),
             )
           }
         />
-      )}
-      <Card
-        hidden={captureMode !== "monologue"}
-        className="rounded-2xl bg-card border"
-      >
-        <CardHeader>
+      ) : null}
+
+      <Card hidden={captureMode !== "monologue"} className="studio-capture">
+        <CardHeader className="studio-card-heading">
+          <p className="studio-eyebrow">01 / A moment, in your voice</p>
           <CardTitle className="font-display text-2xl">
             Audio Recording
           </CardTitle>
           <CardDescription>
-            Speak at your own pace. Review the transcript before saving.
+            Speak at your own pace. You can edit every word before saving.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-5">
-          <RecorderControl recording={isRecording} requesting={requestingMicrophone} busy={isBusy} onToggle={isRecording ? stopRecording : startRecording} />
-          <p role="status" className="text-sm text-muted-foreground">
-            {isTranscribing
-              ? "Preparing your transcript..."
-              : isRecording
-                ? `Recording: ${formatDuration(recordingDuration)}`
-                : "You can also type directly in the story editor below."}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Audio is sent for transcription when you stop recording.
-            Transcription depends on service availability.
-          </p>
+        <CardContent className="studio-capture-layout">
+          <RecorderControl
+            recording={isRecording}
+            requesting={requestingMicrophone}
+            busy={isBusy}
+            onToggle={isRecording ? stopRecording : startRecording}
+          />
+          <div className="studio-capture-note">
+            <p
+              className="studio-recording-clock"
+              data-recording={isRecording}
+              aria-live="off"
+            >
+              {isRecording
+                ? `Recording ${formatDuration(recordingDuration)}`
+                : isTranscribing
+                  ? "Preparing your transcript…"
+                  : audioBlob
+                    ? `Last recording ${formatDuration(recordingDuration)}`
+                    : "A quiet space. A story only you can tell."}
+            </p>
+            <p>
+              Begin with a small detail: where you were, who was there, what you
+              remember most.
+            </p>
+            <p className="studio-small-note">
+              Stopping sends audio for transcription. If the service is
+              unavailable, you can keep writing and download your recording.
+            </p>
+            <Button
+              variant="ghost"
+              disabled={editorBusy}
+              onClick={() => textareaRef.current?.focus()}
+            >
+              Write instead <ArrowDown aria-hidden="true" className="size-4" />
+            </Button>
+          </div>
         </CardContent>
+        {captureError ? (
+          <p role="alert" className="studio-capture-error">
+            {captureError}
+          </p>
+        ) : null}
       </Card>
 
-      {/* Continuation Banner */}
-      {parentStoryId && parentStoryTitle && (
-        <Card className="border-[hsl(var(--memory-500)/0.3)] bg-[hsl(var(--memory-500)/0.05)] rounded-xl">
-          <CardContent className="py-3 px-4 flex items-center gap-3">
-            <FileText className="w-4 h-4 text-[hsl(var(--memory-500))] flex-shrink-0" />
-            <span className="text-sm text-gray-600 dark:text-gray-300">
-              Continuing:{" "}
-              <strong className="text-gray-900 dark:text-white">
-                {parentStoryTitle}
-              </strong>
-            </span>
-          </CardContent>
-        </Card>
-      )}
+      {audioBlob ? <RecordedAudioPreview blob={audioBlob} /> : null}
 
-      {/* Entry Details (Title & Date) */}
-      <Card className="card-elevated rounded-xl">
-        <CardHeader>
-          <CardTitle className="text-lg">Entry Details</CardTitle>
+      {parentStoryId && parentStoryTitle ? (
+        <div className="studio-continuation">
+          <BookOpen aria-hidden="true" />
+          <p>
+            Continuing <strong>{parentStoryTitle}</strong>
+          </p>
+        </div>
+      ) : null}
+
+      <Card className="studio-editor" aria-labelledby="studio-editor-heading">
+        <CardHeader className="studio-card-heading">
+          <p className="studio-eyebrow">02 / Review &amp; save</p>
+          <CardTitle id="studio-editor-heading">
+            Your story, in your words.
+          </CardTitle>
+          <CardDescription>
+            A working page for the details you want to keep.
+          </CardDescription>
+          {draftRecovered ? (
+            <p className="studio-recovered" role="status">
+              <CheckCircle2 aria-hidden="true" /> Your previous text draft was
+              restored in this tab.
+            </p>
+          ) : null}
         </CardHeader>
-        <CardContent className="space-y-4 pb-0">
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="flex-1 space-y-2">
-              <Label
-                htmlFor="title"
-                className="text-sm font-medium text-gray-500"
-              >
-                Title
-              </Label>
+        <CardContent className="studio-editor-content">
+          <div className="studio-details">
+            <div className="studio-field">
+              <Label htmlFor="title">Title</Label>
               <Input
                 id="title"
                 placeholder="Give your story a title..."
                 value={entryTitle}
+                maxLength={500}
                 onChange={(e) => setEntryTitle(e.target.value)}
-                className="text-lg"
-                disabled={isBusy}
+                className="studio-title-input"
+                disabled={editorBusy}
               />
             </div>
-
-            <div className="w-full md:w-52 shrink-0 min-w-0 space-y-2">
-              <Label
-                htmlFor="date"
-                className="text-sm font-medium text-gray-500"
-              >
-                Date of Memory
-              </Label>
-              <div className="relative">
-                <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none z-10">
-                  <CalendarIcon className="w-4 h-4" />
-                </div>
+            <div className="studio-field">
+              <Label htmlFor="date">Date of Memory</Label>
+              <div className="studio-date">
+                <CalendarIcon aria-hidden="true" />
                 <Input
                   id="date"
                   type="date"
                   value={storyDate}
                   onChange={(e) => setStoryDate(e.target.value)}
-                  className="pl-10 font-medium w-full max-w-full [&::-webkit-date-and-time-value]:text-left"
-                  disabled={isBusy}
+                  disabled={editorBusy}
                 />
               </div>
             </div>
-
-            {/* NEW: Visibility Toggle */}
-            <div className="w-full md:w-32 min-w-0 space-y-2">
-              <Label className="text-sm font-medium text-gray-500">
-                Visibility
-              </Label>
-              <button
-                type="button"
-                role="switch"
-                aria-label="Publish story publicly"
-                aria-checked={isPublic}
-                disabled={isBusy}
-                className={`flex items-center justify-between px-3 py-2 rounded-md border cursor-pointer transition-colors ${isPublic ? "bg-[hsl(var(--growth-500)/0.1)] border-[hsl(var(--growth-500)/0.3)]" : "bg-[hsl(var(--void-light))] border-gray-200 dark:border-gray-700"}`}
-                onClick={() => !isBusy && setIsPublic(!isPublic)}
-              >
-                <span className="flex items-center gap-2">
-                  {isPublic ? (
-                    <Unlock className="w-4 h-4 text-[hsl(var(--growth-500))]" />
-                  ) : (
-                    <Lock className="w-4 h-4 text-gray-500" />
-                  )}
-                  <span
-                    className={`text-sm font-medium ${isPublic ? "text-[hsl(var(--growth-600))]" : "text-gray-600 dark:text-gray-400"}`}
-                  >
-                    {isPublic ? "Public" : "Private"}
-                  </span>
-                </span>
-              </button>
-            </div>
           </div>
 
-          {/* Story Type Selector */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-gray-500">
-              Story Type
-            </Label>
-            <div className="flex flex-wrap gap-2">
+          <fieldset className="studio-story-types" disabled={editorBusy}>
+            <legend>Story Type</legend>
+            <div>
               {STORY_TYPES.map((type) => {
                 const Icon = STORY_TYPE_ICONS[type.icon];
                 const colors =
                   STORY_TYPE_COLORS[type.color] || STORY_TYPE_COLORS.memory;
-                const isSelected = storyType === type.value;
+                const selected = storyType === type.value;
                 return (
                   <button
                     key={type.value}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => {
-                      if (isBusy) return;
+                      if (editorBusy) return;
                       setStoryType(type.value);
-                      // Personal journals default to private, all others to public
                       setIsPublic(type.value !== "personal_journal");
                     }}
-                    disabled={isBusy}
-                    className={`
-                        inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-sm font-medium
-                        transition-all duration-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed
-                        ${
-                          isSelected
-                            ? `${colors.bg} ${colors.border} ${colors.text}`
-                            : "bg-transparent border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-600"
-                        }
-                      `}
+                    className={
+                      selected
+                        ? `${colors.bg} ${colors.border} ${colors.text}`
+                        : ""
+                    }
                   >
-                    {Icon && <Icon className="w-3.5 h-3.5" />}
-                    <span className="hidden sm:inline">{type.label}</span>
-                    <span className="sm:hidden">{type.shortLabel}</span>
+                    {Icon ? <Icon aria-hidden="true" /> : null}
+                    {type.label}
                   </button>
                 );
               })}
             </div>
-          </div>
-        </CardContent>
+          </fieldset>
 
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center space-x-2">
-              <FileText className="w-5 h-5" />
-              <span>Content</span>
-            </CardTitle>
-            <div className="flex items-center space-x-2">
-              {audioBlob && (
-                <Badge
-                  variant="secondary"
-                  className="bg-[hsl(var(--growth-500)/0.15)] text-[hsl(var(--growth-600))] dark:text-[hsl(var(--growth-400))]"
-                >
-                  Audio Captured
+          <div className="studio-content-heading">
+            <Label htmlFor="story-content">Story text</Label>
+            <div>
+              {audioBlob ? (
+                <Badge variant="secondary">Audio captured</Badge>
+              ) : null}
+              {isTranscribing || isEnhancing ? (
+                <Badge variant="secondary">
+                  <Loader2 aria-hidden="true" className="size-3 animate-spin" />
+                  {isTranscribing ? "Transcribing…" : "Enhancing…"}
                 </Badge>
-              )}
-              {isTranscribing && (
-                <Badge
-                  variant="secondary"
-                  className="bg-[hsl(var(--memory-500)/0.15)] text-[hsl(var(--memory-600))] dark:text-[hsl(var(--memory-400))]"
-                >
-                  <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-                  Transcribing...
-                </Badge>
-              )}
-              {isEnhancing && (
-                <Badge
-                  variant="secondary"
-                  className="bg-[hsl(var(--insight-500)/0.15)] text-[hsl(var(--insight-600))] dark:text-[hsl(var(--insight-400))]"
-                >
-                  <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-                  Enhancing...
-                </Badge>
-              )}
-              <Badge
-                variant="outline"
-                className="border-[hsl(var(--insight-500)/0.3)] text-[hsl(var(--insight-600))] dark:text-[hsl(var(--insight-400))] hidden sm:flex items-center gap-1"
-              >
-                <Globe className="w-3 h-3" /> IPFS Ready
-              </Badge>
+              ) : null}
             </div>
           </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
           <Textarea
+            id="story-content"
             ref={textareaRef}
+            aria-describedby="studio-writing-note"
             placeholder={
               STORY_TYPES.find((t) => t.value === storyType)?.placeholder ||
               "Your transcribed text will appear here, or you can type directly..."
             }
             value={transcribedText}
+            maxLength={50000}
             onChange={(e) => {
               setTranscribedText(e.target.value);
-              // Auto-grow textarea
               const el = textareaRef.current;
               if (el) {
                 el.style.height = "auto";
@@ -954,161 +1033,157 @@ function RecordStudio() {
               }
             }}
             onKeyDown={(e) => {
-              // Ctrl+Enter / Cmd+Enter to save
               if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                 e.preventDefault();
-                if (transcribedText.trim() && entryTitle.trim() && !isBusy) {
+                if (transcribedText.trim() && entryTitle.trim() && !editorBusy)
                   saveEntry();
-                }
               }
             }}
-            className="min-h-[200px] max-h-[600px] text-base leading-relaxed resize-none overflow-y-auto"
-            disabled={isBusy}
+            className="studio-story-text"
+            disabled={editorBusy}
           />
-
-          {/* Word count + AI threshold indicator */}
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            {(() => {
-              const wordCount = transcribedText.trim()
+          <div className="studio-word-count">
+            <span>
+              {transcribedText.trim()
                 ? transcribedText.trim().split(/\s+/).length
-                : 0;
-              const readingTime = Math.max(1, Math.ceil(wordCount / 200));
-              const aiReady = transcribedText.trim().length >= 50;
-              return (
-                <>
-                  <span>
-                    {wordCount} {wordCount === 1 ? "word" : "words"}
-                  </span>
-                  <span className="text-gray-300 dark:text-gray-600">
-                    &middot;
-                  </span>
-                  <span>{readingTime} min read</span>
-                  <span className="text-gray-300 dark:text-gray-600">
-                    &middot;
-                  </span>
-                  {aiReady ? (
-                    <span className="flex items-center gap-1 text-[hsl(var(--growth-500))]">
-                      <CheckCircle2 className="w-3 h-3" /> AI Insights Ready
-                    </span>
-                  ) : (
-                    <span className="text-gray-400">
-                      Write 50+ characters to unlock AI insights
-                    </span>
-                  )}
-                </>
-              );
-            })()}
+                : 0}{" "}
+              words
+            </span>
+            <span>
+              {transcribedText.trim()
+                ? `${Math.max(1, Math.ceil(transcribedText.trim().split(/\s+/).length / 200))} min read`
+                : "Every story starts somewhere."}
+            </span>
           </div>
+          <p id="studio-writing-note" className="studio-small-note">
+            Text drafts are kept in this browser tab, without vault encryption.
+            Audio is not restored after a reload.
+          </p>
+          {draftStatus === "unavailable" ? (
+            <p role="alert" className="studio-storage-warning">
+              Your text could not be kept in browser storage. Keep this page
+              open and copy your text or save your story before leaving.
+            </p>
+          ) : null}
 
-          <Separator />
-          <div className="flex flex-col sm:flex-row gap-4">
+          <div className="studio-tools" aria-label="Story editing tools">
             <Button
               onClick={toggleTTS}
-              disabled={!transcribedText.trim()}
+              disabled={!transcribedText.trim() || editorBusy}
               variant="outline"
-              className="flex-1"
             >
               {isPlayingTTS ? (
-                <>
-                  <StopCircle className="w-4 h-4 mr-2" /> Stop
-                </>
+                <StopCircle aria-hidden="true" className="size-4" />
               ) : (
-                <>
-                  <PlayCircle className="w-4 h-4 mr-2" /> Read Aloud
-                </>
+                <PlayCircle aria-hidden="true" className="size-4" />
               )}
+              {isPlayingTTS ? "Stop" : "Read Aloud"}
             </Button>
             {preEnhanceText ? (
               <Button
                 onClick={revertEnhancement}
+                disabled={editorBusy}
                 variant="outline"
-                className="flex-1 border-amber-300 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20"
               >
-                <Undo2 className="w-4 h-4 mr-2" /> Revert
+                <Undo2 aria-hidden="true" className="size-4" /> Revert
               </Button>
             ) : (
               <Button
                 onClick={enhanceText}
-                disabled={!transcribedText.trim() || isBusy}
+                disabled={!transcribedText.trim() || editorBusy}
                 variant="outline"
-                className="flex-1"
               >
-                <Wand2 className="w-4 h-4 mr-2" /> Enhance with AI
+                <Wand2 aria-hidden="true" className="size-4" /> Enhance with AI
               </Button>
             )}
+            <p>
+              AI editing is optional. You can always return to your original
+              words.
+            </p>
+          </div>
+
+          <div className="studio-visibility" data-public={isPublic}>
+            <div>
+              <p className="studio-visibility-title">
+                {isPublic ? (
+                  <Globe aria-hidden="true" />
+                ) : (
+                  <Lock aria-hidden="true" />
+                )}
+                {isPublic ? "A story to share" : "A story for you"}
+              </p>
+              <p>
+                {isPublic
+                  ? "Publishing makes your text publicly accessible, including on public IPFS. Copies may remain after deletion."
+                  : "Private by default. Your text is saved to your account; it is not published to public IPFS."}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-label="Publish story publicly"
+              aria-checked={isPublic}
+              disabled={editorBusy}
+              onClick={() => setIsPublic(!isPublic)}
+            >
+              {isPublic ? (
+                <Unlock aria-hidden="true" />
+              ) : (
+                <Lock aria-hidden="true" />
+              )}
+              {isPublic ? "Public" : "Private"}
+              <span className="studio-switch-track" aria-hidden="true">
+                <span />
+              </span>
+            </button>
+          </div>
+
+          <div className="studio-save-row">
+            <p>
+              Review the text and visibility before saving.
+              <small>
+                <kbd>Ctrl / ⌘ + Enter</kbd> to save
+              </small>
+            </p>
             <Button
               onClick={saveEntry}
-              disabled={!transcribedText.trim() || !entryTitle.trim() || isBusy}
-              className="flex-1 bg-gradient-growth hover:opacity-90"
+              disabled={
+                !transcribedText.trim() || !entryTitle.trim() || editorBusy
+              }
+              className="studio-save"
             >
               {isSaving ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
               ) : (
-                <Save className="w-4 h-4 mr-2" />
+                <Save aria-hidden="true" className="size-4" />
               )}
               {isPublic ? "Publish & Save" : "Save Privately"}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Eligible saved entries are sent for AI analysis. Transcription sends
-            audio to its provider. Private cloud entries are not end-to-end
-            encrypted; use Local Vault for storage on this device. Public
-            publishing makes content publicly accessible. Private cloud audio is
-            not saved yet.
-          </p>
-          <p className="text-xs text-muted-foreground text-right">
-            <kbd className="px-1.5 py-0.5 rounded bg-muted text-[10px] font-mono">
-              Ctrl+Enter
-            </kbd>{" "}
-            to save
+          <p className="studio-small-note">
+            Eligible saved entries are sent for AI analysis when available.
+            Private cloud entries are not end-to-end encrypted; use Local Vault
+            for encrypted storage on this device. Private cloud audio is not
+            saved yet.
           </p>
         </CardContent>
       </Card>
 
-      {/* Recording Tips */}
-      <Card className="bg-[hsl(var(--insight-500)/0.05)] border-[hsl(var(--insight-500)/0.2)] rounded-xl">
-        <CardHeader>
-          <CardTitle className="text-lg text-gradient-insight">
-            Recording Tips
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-gray-600 dark:text-gray-400">
-            <div className="flex items-start space-x-3">
-              <div className="w-6 h-6 bg-[hsl(var(--insight-500)/0.15)] rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                <span className="text-xs font-bold text-[hsl(var(--insight-500))]">
-                  1
-                </span>
-              </div>
-              <p>Speak clearly and moderately</p>
-            </div>
-            <div className="flex items-start space-x-3">
-              <div className="w-6 h-6 bg-[hsl(var(--insight-500)/0.15)] rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                <span className="text-xs font-bold text-[hsl(var(--insight-500))]">
-                  2
-                </span>
-              </div>
-              <p>Find a quiet environment</p>
-            </div>
-            <div className="flex items-start space-x-3">
-              <div className="w-6 h-6 bg-[hsl(var(--insight-500)/0.15)] rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                <span className="text-xs font-bold text-[hsl(var(--insight-500))]">
-                  3
-                </span>
-              </div>
-              <p>You can edit the text before saving</p>
-            </div>
-            <div className="flex items-start space-x-3">
-              <div className="w-6 h-6 bg-[hsl(var(--insight-500)/0.15)] rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                <span className="text-xs font-bold text-[hsl(var(--insight-500))]">
-                  4
-                </span>
-              </div>
-              <p>Stories saved securely on blockchain</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      <details className="studio-notes">
+        <summary>A few recording notes</summary>
+        <ul>
+          <li>Find a quiet place and speak at a comfortable pace.</li>
+          <li>You can type, edit or add interview answers before saving.</li>
+          <li>
+            Read Aloud uses your browser’s speech service. AI editing and
+            transcription depend on service availability.
+          </li>
+          <li>
+            On-chain verification is coming soon. Saving a story does not create
+            an on-chain attestation.
+          </li>
+        </ul>
+      </details>
     </div>
   );
 }

@@ -40,6 +40,7 @@ type InterviewProps = {
   ownerId: string;
   active: boolean;
   disabled?: boolean;
+  onActivityChange?: (active: boolean) => void;
   onAddToStory: (turns: InterviewTurn[]) => void;
 };
 export function GuidedInterview(props: InterviewProps) {
@@ -49,6 +50,7 @@ function InterviewSession({
   ownerId,
   active,
   disabled = false,
+  onActivityChange,
   onAddToStory,
 }: InterviewProps) {
   const { getAccessToken } = useAuth();
@@ -59,6 +61,7 @@ function InterviewSession({
   const [restored, setRestored] = useState(false);
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [requesting, setRequesting] = useState(false);
   const [error, setError] = useState("");
   const [storageWarning, setStorageWarning] = useState(false);
   const locked = useRef(false);
@@ -70,6 +73,10 @@ function InterviewSession({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
+  useEffect(() => {
+    onActivityChange?.(active && (busy || recording || requesting));
+    return () => onActivityChange?.(false);
+  }, [active, busy, recording, requesting, onActivityChange]);
   useEffect(() => {
     try {
       const stored = sessionStorage.getItem(key);
@@ -126,7 +133,7 @@ function InterviewSession({
     };
   };
   const ask = async () => {
-    if (locked.current || disabled || recording) return;
+    if (locked.current || disabled || recording || requesting) return;
     const answer = draft.answer.trim();
     const turns = answer
       ? [...draft.turns, { question: draft.question, answer }]
@@ -203,6 +210,7 @@ function InterviewSession({
     }
     locked.current = true;
     setError("");
+    setRequesting(true);
     const epoch = captureEpoch.current;
     try {
       const media = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -329,6 +337,7 @@ function InterviewSession({
         );
     } finally {
       locked.current = false;
+      if (alive.current) setRequesting(false);
     }
   };
   const add = () => {
@@ -339,7 +348,14 @@ function InterviewSession({
             { question: draft.question, answer: draft.answer.trim() },
           ]
         : draft.turns;
-    if (turns.length <= draft.exported || busy || recording) return;
+    if (
+      turns.length <= draft.exported ||
+      busy ||
+      recording ||
+      requesting ||
+      disabled
+    )
+      return;
     onAddToStory(turns.slice(draft.exported));
     setDraft((previous) => ({
       ...previous,
@@ -353,7 +369,7 @@ function InterviewSession({
     <section
       hidden={!active}
       aria-labelledby="interview-heading"
-      className="rounded-2xl border bg-card p-5 sm:p-8 space-y-5"
+      className="studio-interview rounded-2xl border bg-card p-5 sm:p-8 space-y-5"
     >
       <div>
         <p className="eyebrow">Guided interview</p>
@@ -365,13 +381,17 @@ function InterviewSession({
           Skip anything you would rather keep to yourself.
         </p>
       </div>
+      <p className="interview-progress" aria-live="polite">
+        {draft.turns.length} of {MAX_INTERVIEW_TURNS} answers kept · Finish
+        whenever you are ready
+      </p>
       <div className="space-y-2">
         <Label htmlFor="interview-topic">Topic (optional)</Label>
         <Input
           id="interview-topic"
           maxLength={200}
           value={draft.topic}
-          disabled={busy || recording || disabled}
+          disabled={busy || recording || requesting || disabled}
           onChange={(event) =>
             setDraft({ ...draft, topic: event.target.value })
           }
@@ -388,7 +408,7 @@ function InterviewSession({
           ))}
         </ol>
       )}
-      <div aria-live="polite">
+      <div aria-live="polite" className="interview-prompt">
         <p className="eyebrow">
           {draft.question === STARTER_QUESTION
             ? "Starter question · no AI used"
@@ -408,7 +428,7 @@ function InterviewSession({
             value={draft.answer}
             maxLength={MAX_ANSWER_LENGTH}
             rows={5}
-            disabled={busy || disabled}
+            disabled={busy || recording || requesting || disabled}
             onChange={(event) =>
               setDraft({ ...draft, answer: event.target.value })
             }
@@ -420,14 +440,18 @@ function InterviewSession({
           <Button
             variant="outline"
             onClick={recording ? stopMedia : startRecording}
-            disabled={busy || disabled}
+            disabled={busy || requesting || disabled}
           >
             {recording ? (
               <Square aria-hidden className="size-4" />
             ) : (
               <Mic aria-hidden className="size-4" />
             )}
-            {recording ? "Stop answer recording" : "Record an answer"}
+            {requesting
+              ? "Waiting for microphone permission"
+              : recording
+                ? "Stop answer recording"
+                : "Record an answer"}
           </Button>
         </div>
       )}
@@ -442,6 +466,7 @@ function InterviewSession({
           disabled={
             busy ||
             recording ||
+            requesting ||
             disabled ||
             (!draft.answer.trim() && !!draft.question) ||
             draft.turns.length + (draft.answer.trim() ? 1 : 0) >=
@@ -462,6 +487,7 @@ function InterviewSession({
           disabled={
             busy ||
             recording ||
+            requesting ||
             disabled ||
             draft.turns.length + (draft.answer.trim() ? 1 : 0) <= draft.exported
           }
@@ -489,7 +515,7 @@ function InterviewSession({
       )}
       <Button
         variant="ghost"
-        disabled={busy || recording || disabled}
+        disabled={busy || recording || requesting || disabled}
         onClick={() => {
           if (
             window.confirm(

@@ -1,5 +1,7 @@
 # Design documentation
 
+- [Recording studio and editor upgrade](RECORD_STUDIO_UPGRADE.md): capture modes, editor, local audio, draft recovery and verification scope.
+
 - [Archive and story reader upgrade](ARCHIVE_AND_READER_UPGRADE.md): personal library, reading room, preserved controls and verification scope.
 
 - [Home feed and story cards: The Living Anthology](HOME_FEED_AND_CARDS_DESIGN_PLAN.md): November 29 proposal for a more expressive, brand-preserving reading experience; review before application implementation.

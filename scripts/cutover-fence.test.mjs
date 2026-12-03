@@ -179,7 +179,11 @@ test('real Data API fence, in-flight boundary, identity conflicts and recovery',
     assert.match(leased[0].lease_token,/^[a-f0-9-]{36}$/);
     sql("ALTER ROLE authenticator IN DATABASE postgres SET pgrst.db_pre_request='';");
     assert.throws(() => sql(source('open-candidate')), /ISOLATED_CUTOVER_DOCKER_OPERATION_FAILED/);
-    sql("ALTER ROLE authenticator IN DATABASE postgres RESET pgrst.db_pre_request;");
+    // Restore the fixture's role configuration after the conflict probe. The
+    // cached pre-request hook reload is asynchronous, unlike the hold row update.
+    sql("ALTER ROLE authenticator IN DATABASE postgres RESET pgrst.db_pre_request; NOTIFY pgrst,'reload config';");
+    await eventually(async () => (await request('service_role')).status === 503);
+    assert.equal((await request('authenticated')).status,200);
     sql(source('hold-candidate'));
     assert.equal((await request('authenticated')).status,503);
     assert.equal((await request('service_role','/rpc/istory_retain_payment_callback','POST',{ p_receipt: retained }, admission)).status,200);
