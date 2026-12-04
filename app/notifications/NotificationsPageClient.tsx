@@ -19,6 +19,7 @@ export default function NotificationsPageClient() {
     pending,
     hasMore,
     fetchNotifications,
+    fetchUnreadCount,
     markAsRead,
     markAllAsRead,
     deleteNotification,
@@ -89,6 +90,16 @@ export default function NotificationsPageClient() {
           ))}
         </div>
         <div className="flex flex-wrap gap-1">
+          <Button
+            variant="ghost"
+            disabled={loading || pending}
+            onClick={() => {
+              void fetchNotifications();
+              void fetchUnreadCount();
+            }}
+          >
+            Refresh activity
+          </Button>
           <Button
             variant="ghost"
             disabled={pending || !unreadCount}

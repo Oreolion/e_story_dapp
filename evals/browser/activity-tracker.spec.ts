@@ -102,6 +102,15 @@ async function fixture(page: Page, baseURL: string) {
   });
   return {
     writes,
+    addNotification: () => {
+      notifications.unshift({
+        ...notifications[0],
+        id: "n-new",
+        title: "New community reply",
+        read: false,
+        link: "/home",
+      });
+    },
     fail: (value: boolean) => {
       fail = value;
     },
@@ -134,16 +143,26 @@ test("inbox supports pagination, safe links, unread filtering and keyboard notif
   await expect(
     page.getByRole("list", { name: "Notification list" }).getByRole("listitem"),
   ).toHaveCount(2);
+  state.addNotification();
   const bell = page.getByRole("button", { name: /^Notifications/ });
   await bell.click();
   await expect(
     page.getByRole("dialog", { name: "Recent notifications" }),
   ).toBeVisible();
   await expect(
+    page
+      .getByRole("dialog", { name: "Recent notifications" })
+      .getByText("New community reply", { exact: true }),
+  ).toBeVisible();
+  await expect(
     page.getByRole("link", { name: "View all notifications" }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(bell).toBeFocused();
+  await page.getByRole("button", { name: "Refresh activity" }).click();
+  await expect(
+    page.getByRole("list", { name: "Notification list" }).getByRole("listitem"),
+  ).toHaveCount(3);
   expect(state.writes).toEqual([
     { path: "/api/notifications", body: { notificationId: "n0" } },
   ]);

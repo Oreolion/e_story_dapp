@@ -15,11 +15,21 @@ export function NotificationDropdown() {
     loading,
     error,
     fetchNotifications,
+    fetchUnreadCount,
     markAsRead,
     deleteNotification,
   } = useNotifications();
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root
+      open={open}
+      onOpenChange={(value) => {
+        setOpen(value);
+        if (value) {
+          void fetchNotifications();
+          void fetchUnreadCount();
+        }
+      }}
+    >
       <Popover.Trigger asChild>
         <Button
           variant="ghost"
