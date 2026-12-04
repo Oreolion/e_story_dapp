@@ -925,7 +925,7 @@ export default function StoryPage({
                 )}
               </div>
               <StoryShare
-                id={story.id}
+                id={storyId}
                 title={story.title}
                 isPublic={!!story.is_public}
               />

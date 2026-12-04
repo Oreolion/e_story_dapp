@@ -27,7 +27,6 @@ import {
   type Habit,
   type DailyLog,
 } from "@/lib/tracker";
-import "./tracker.css";
 const moods = [
   { value: "great", label: "Great", face: "\u2600" },
   { value: "good", label: "Good", face: "\u25e1" },
@@ -366,7 +365,7 @@ function TrackerWorkspace({
             ) : !habits.length && !loadError ? (
               <div className="tracker-empty">
                 <CalendarCheck aria-hidden />
-                <h3>A rhythm that's yours.</h3>
+                <h3>A rhythm that&apos;s yours.</h3>
                 <p>
                   Add your first habit below. A walk, a page, a moment to pause.
                 </p>
@@ -477,7 +476,7 @@ function TrackerWorkspace({
                     ? "Not saved. Your changes are still here."
                     : dirty
                       ? "Unsaved changes"
-                      : "Changes save after you leave the notes field."}
+                      : "All changes saved"}
               </p>
               <Button
                 variant="outline"
@@ -516,7 +515,7 @@ function TrackerWorkspace({
               ))}
             </div>
             <p className="text-xs text-muted-foreground">
-              There's no right answer. This space is for you.
+              There&apos;s no right answer. This space is for you.
             </p>
           </section>
           <section className="tracker-panel tracker-journal">

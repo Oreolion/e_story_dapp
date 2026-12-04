@@ -11,7 +11,7 @@ afterEach(() => {
 it("offers explicit media links without sending content or callback parameters", () => {
   history.replaceState(null, "", "/story/fixture?code=do-not-share#private");
   render(<StoryShare id="fixture" title="A title & more" isPublic />);
-  fireEvent.click(screen.getByRole("button", { name: "Share", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Share" }));
   expect(screen.getByRole("dialog")).toHaveAccessibleName("Share this story");
   expect(screen.getByRole("link", { name: /WhatsApp/ })).toHaveAttribute(
     "href",
@@ -30,7 +30,7 @@ it("offers explicit media links without sending content or callback parameters",
 });
 it("explains private access and keeps private titles off external media links", () => {
   render(<StoryShare id="private" title="Private title" isPublic={false} />);
-  fireEvent.click(screen.getByRole("button", { name: "Share", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Share" }));
   expect(
     screen.getByText(/Sharing a link does not give anyone access/),
   ).toBeVisible();

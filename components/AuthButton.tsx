@@ -153,7 +153,6 @@ export function AuthButton() {
               variant="ghost"
               size="sm"
               className="min-h-11 gap-2 rounded-full border px-2 sm:pr-3"
-              aria-label="Open account menu"
             >
               <Avatar className="w-7 h-7">
                 <AvatarImage src={profile.avatar ?? undefined} />

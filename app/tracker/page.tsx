@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "./tracker.css";
 import TrackerPage from "./TrackerPageClient";
 
 export const metadata: Metadata = {
