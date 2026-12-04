@@ -29,6 +29,7 @@ const item = {
 beforeEach(() => {
   mocks.owner = "owner";
   vi.clearAllMocks();
+  mocks.token = vi.fn(async () => "synthetic");
   vi.stubGlobal("fetch", mocks.fetch);
   mocks.fetch.mockImplementation(async (url: string) =>
     Response.json(
@@ -124,4 +125,27 @@ it("hides previous account data immediately and ignores a late response", async 
     await pending;
   });
   expect(result.current.notifications).toEqual([]);
+});
+
+it("keeps loaded inbox pages across a same-owner callback replacement and uses fresh credentials", async () => {
+  const { result, rerender } = renderHook(() => useNotifications());
+  await waitFor(() => expect(result.current.notifications).toHaveLength(1));
+  mocks.fetch.mockResolvedValueOnce(
+    Response.json({
+      success: true,
+      data: [{ ...item, id: "n2" }],
+      pagination: { hasMore: false },
+    }),
+  );
+  await act(() => result.current.fetchNotifications({ offset: 1 }));
+  mocks.token = vi.fn(async () => "latest-token");
+  rerender();
+  await act(() => result.current.fetchUnreadCount());
+  expect(result.current.notifications.map((n) => n.id)).toEqual(["n1", "n2"]);
+  expect(
+    mocks.fetch.mock.calls.filter(([url]) => !url.includes("count=true")),
+  ).toHaveLength(2);
+  expect(mocks.fetch.mock.calls.at(-1)![1].headers.Authorization).toBe(
+    "Bearer latest-token",
+  );
 });
