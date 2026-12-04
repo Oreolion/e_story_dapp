@@ -7,7 +7,12 @@ import {
 } from "@testing-library/react";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import Tracker from "@/app/tracker/TrackerPageClient";
-import { localDay, completedHabits, emptyLog } from "@/lib/tracker";
+import {
+  localDay,
+  completedHabits,
+  emptyLog,
+  normalizeDailyLog,
+} from "@/lib/tracker";
 const mocks = vi.hoisted(() => ({
   token: vi.fn(async () => "synthetic"),
   fetch: vi.fn(),
@@ -150,4 +155,39 @@ it("preserves unsaved text across a same-account token callback refresh and save
   expect(screen.getByLabelText(/What stood out/)).toHaveValue(
     "Unsaved words that must survive a profile refresh.",
   );
+});
+
+it("loads nullable historical check-ins without writing defaults or crashing", async () => {
+  mocks.fetch.mockResolvedValueOnce(
+    Response.json({
+      habits: [habit],
+      dailyLog: { completed_habit_ids: null, notes: null, mood: null },
+    }),
+  );
+  render(<Tracker />);
+  expect(
+    await screen.findByRole("checkbox", { name: "Read a page" }),
+  ).toHaveAttribute("aria-checked", "false");
+  expect(screen.getByLabelText(/What stood out/)).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Good" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(mocks.fetch.mock.calls.every(([, init]) => !init?.method)).toBe(true);
+});
+it("normalizes legacy nullable fields while preserving real notes, mood and completion IDs", () => {
+  expect(normalizeDailyLog(null)).toEqual(emptyLog());
+  expect(
+    normalizeDailyLog({
+      completed_habit_ids: ["habit", null, 7],
+      notes: "Keep every original word.\nAnd this line.",
+      mood: "reflective",
+      id: "do-not-serialize",
+      user_id: "server-only",
+    }),
+  ).toEqual({
+    completed_habit_ids: ["habit"],
+    notes: "Keep every original word.\nAnd this line.",
+    mood: "reflective",
+  });
 });

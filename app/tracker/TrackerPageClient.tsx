@@ -22,6 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { aiActionErrorMessage } from "@/lib/ai/messages";
 import {
   emptyLog,
+  normalizeDailyLog,
   completedHabits,
   localDay,
   type Habit,
@@ -126,7 +127,7 @@ function TrackerWorkspace({
       if (!res.ok) throw new Error();
       const data = await res.json();
       if (!alive.current || controller.signal.aborted) return;
-      const next = { ...emptyLog(), ...data.dailyLog };
+      const next = normalizeDailyLog(data.dailyLog);
       setHabits(data.habits ?? []);
       logRef.current = next;
       setLog(next);
