@@ -60,6 +60,7 @@ export function useNotifications(onlyUnread = false) {
       if (!token || ownerRef.current !== owner) return;
       const res = await fetch("/api/notifications?count=true", {
         credentials: "same-origin",
+        cache: "no-store",
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) return;
@@ -102,6 +103,7 @@ export function useNotifications(onlyUnread = false) {
         });
         const res = await fetch(`/api/notifications?${query}`, {
           credentials: "same-origin",
+          cache: "no-store",
           signal: controller.signal,
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -160,6 +162,7 @@ export function useNotifications(onlyUnread = false) {
         const res = await fetch("/api/notifications", {
           method: action.startsWith("delete") ? "DELETE" : "PUT",
           credentials: "same-origin",
+          cache: "no-store",
           headers: {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",

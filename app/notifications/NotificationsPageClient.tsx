@@ -66,7 +66,7 @@ export default function NotificationsPageClient() {
         <p className="text-sm font-medium" role="status">
           {unreadCount
             ? `${unreadCount} unread notifications`
-            : "You're all caught up"}
+            : "Your latest community updates"}
         </p>
       </header>
       <div className="flex flex-wrap items-center justify-between gap-3">

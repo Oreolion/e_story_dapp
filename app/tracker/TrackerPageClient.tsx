@@ -115,6 +115,7 @@ function TrackerWorkspace({
         `/api/habits?${new URLSearchParams({ user_id: owner, date: day })}`,
         {
           credentials: "same-origin",
+          cache: "no-store",
           headers: await headers(),
           signal: controller.signal,
         },
@@ -167,6 +168,7 @@ function TrackerWorkspace({
       const res = await fetch("/api/habits", {
         method: "PUT",
         credentials: "same-origin",
+        cache: "no-store",
         headers: await headers(),
         body: JSON.stringify({ user_id: owner, date: day, ...next }),
       });
@@ -209,6 +211,7 @@ function TrackerWorkspace({
       const res = await fetch("/api/habits", {
         method: "POST",
         credentials: "same-origin",
+        cache: "no-store",
         headers: await headers(),
         body: JSON.stringify({ user_id: owner, title: title.trim() }),
       });
@@ -228,6 +231,7 @@ function TrackerWorkspace({
         {
           method: "DELETE",
           credentials: "same-origin",
+          cache: "no-store",
           headers: await headers(),
         },
       );
@@ -253,6 +257,7 @@ function TrackerWorkspace({
       const res = await fetch("/api/ai/enhance", {
         method: "POST",
         credentials: "same-origin",
+        cache: "no-store",
         headers: await headers(),
         body: JSON.stringify({ text: prompt, task: "tracker" }),
       });
@@ -276,6 +281,7 @@ function TrackerWorkspace({
       const res = await fetch("/api/journal/save", {
         method: "POST",
         credentials: "same-origin",
+        cache: "no-store",
         headers: await headers(),
         body: JSON.stringify({
           title: `Daily Log: ${day}`,

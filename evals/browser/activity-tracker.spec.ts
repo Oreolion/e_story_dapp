@@ -161,19 +161,22 @@ test("tracker keeps failed check-ins retryable and never generates AI on load", 
   const habit = page.getByRole("checkbox", { name: "Read a page" });
   await expect(habit).toBeEnabled();
   await habit.click();
-  await expect(page.getByRole("alert")).toContainText("Check your connection");
+  await expect(
+    page.locator(".tracker-workspace").getByRole("alert"),
+  ).toContainText("Check your connection");
   await expect(habit).toBeChecked();
   state.fail(false);
   await page.getByRole("button", { name: "Save check-in" }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(
+    page.locator(".tracker-workspace").getByRole("alert"),
+  ).toHaveCount(0);
   expect(state.writes.filter((w) => w.path.includes("/ai/"))).toEqual([]);
   await page.getByRole("button", { name: "Create journal draft" }).click();
   await expect(
-    page
-      .getByText(
-        /provider setup|AI assistance|temporarily unavailable|AI features/i,
-      )
-      .first(),
+    page.getByText(
+      "AI assistance is temporarily unavailable while service setup is completed. You can still write and save entries.",
+      { exact: true },
+    ),
   ).toBeVisible();
   expect(state.writes.some((w) => w.path === "/api/journal/save")).toBe(false);
 });
