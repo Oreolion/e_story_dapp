@@ -72,6 +72,7 @@ import {
   Users,
   Eye,
 } from "lucide-react";
+import { StoryShare } from "@/components/story/StoryShare";
 import { BrandedLoader } from "@/components/ui/branded-loader";
 
 export default function StoryPage({
@@ -319,32 +320,6 @@ export default function StoryPage({
       story.paywallAmount,
       story.numeric_id,
     );
-  };
-
-  const handleShare = async () => {
-    if (!story) return;
-    try {
-      if (navigator.share)
-        await navigator.share({
-          title: story.title,
-          url: window.location.href,
-        });
-      else {
-        await navigator.clipboard.writeText(window.location.href);
-        toast.success("Story link copied");
-      }
-    } catch (error) {
-      if (
-        error &&
-        typeof error === "object" &&
-        "name" in error &&
-        error.name === "AbortError"
-      )
-        return;
-      toast.error(
-        "Could not share this story. Copy the address from your browser.",
-      );
-    }
   };
 
   const handleLike = async () => {
@@ -773,7 +748,15 @@ export default function StoryPage({
 
             {!isPaywalled ? (
               <div className="reader-reading-tools">
-                <span>Reading room</span>
+                <span>
+                  {Math.max(
+                    1,
+                    Math.ceil(
+                      (story.content || "").trim().split(/\s+/).length / 220,
+                    ),
+                  )}{" "}
+                  min read
+                </span>
                 <div role="group" aria-label="Reading text size">
                   <button
                     type="button"
@@ -941,9 +924,11 @@ export default function StoryPage({
                   </Button>
                 )}
               </div>
-              <Button variant="ghost" onClick={handleShare}>
-                <Share2 className="w-4 h-4 mr-2" /> Share
-              </Button>
+              <StoryShare
+                id={storyId}
+                title={story.title}
+                isPublic={!!story.is_public}
+              />
             </div>
           </CardContent>
         </Card>

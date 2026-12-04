@@ -1,5 +1,7 @@
 # Design documentation
 
+- [Story, activity and Tracker upgrade](STORY_ACTIVITY_TRACKER_UPGRADE.md): sharing, login destinations, navigation, inbox and reliable daily check-ins.
+
 - [Recording studio and editor upgrade](RECORD_STUDIO_UPGRADE.md): capture modes, editor, local audio, draft recovery and verification scope.
 
 - [Archive and story reader upgrade](ARCHIVE_AND_READER_UPGRADE.md): personal library, reading room, preserved controls and verification scope.

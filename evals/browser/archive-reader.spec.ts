@@ -484,7 +484,7 @@ test("reader keeps premium content out of its DOM and retries a temporary failur
   expect(state.writes).toEqual([]);
 });
 
-test("reader sharing copies its URL without native sharing and handles cancellation quietly", async ({
+test("reader sharing exposes a private-access warning, copying and quiet native cancellation", async ({
   page,
   baseURL,
 }) => {
@@ -512,6 +512,10 @@ test("reader sharing copies its URL without native sharing and handles cancellat
     });
   });
   await page.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(
+    page.getByText(/Sharing a link does not give anyone access/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Copy story link" }).click();
   expect(
     await page.evaluate(
       () =>
@@ -526,10 +530,12 @@ test("reader sharing copies its URL without native sharing and handles cancellat
       },
     }),
   );
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Share", exact: true }).click();
+  await page.getByRole("button", { name: "More sharing options" }).click();
   await expect(
     page.getByText(
-      "Could not share this story. Copy the address from your browser.",
+      "Sharing is unavailable. Choose an option below or copy the link.",
     ),
   ).toHaveCount(0);
   expect(errors).toEqual([]);

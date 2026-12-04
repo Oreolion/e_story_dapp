@@ -7,10 +7,10 @@ import {
   Mic,
   Archive,
   Users,
-  User,
   Moon,
   Sun,
   Menu,
+  CalendarCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,7 +29,7 @@ const workspace = [
   { name: "Archive", href: "/library", icon: Archive },
   { name: "Create", href: "/record", icon: Mic },
   { name: "Discover", href: "/social", icon: Users },
-  { name: "You", href: "/profile", icon: User },
+  { name: "Tracker", href: "/tracker", icon: CalendarCheck },
 ];
 const publicLinks = [
   { name: "How it works", href: "/#how-it-works" },
@@ -43,26 +43,28 @@ export function Navigation() {
   const links = profile ? workspace : publicLinks;
   return (
     <>
-      <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur-sm">
-        <div className="mx-auto flex min-h-18 max-w-7xl flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 sm:flex-nowrap sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-50 border-b border-border/80 bg-background/95 shadow-sm backdrop-blur-md">
+        <div className="mx-auto flex min-h-[4.5rem] max-w-7xl flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 sm:flex-nowrap sm:px-6 lg:px-8">
           <Link
             href={profile ? "/home" : "/"}
             aria-label="eStories home"
             className="flex shrink-0 items-center gap-1"
           >
-            <span aria-hidden="true"><LogoMark size={36} /></span>
+            <span aria-hidden="true">
+              <LogoMark size={36} />
+            </span>
             <span className="brand-wordmark text-3xl">eStories</span>
           </Link>
           <nav
             aria-label="Main navigation"
-            className="hidden lg:flex items-center gap-1"
+            className="hidden lg:flex items-center gap-1 rounded-full border bg-muted/40 p-1"
           >
             {links.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={pathname === item.href ? "page" : undefined}
-                className="rounded-md px-3 py-3 text-sm text-muted-foreground hover:text-foreground hover:bg-accent aria-[current=page]:text-foreground aria-[current=page]:bg-accent"
+                className="rounded-full px-4 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground hover:bg-accent aria-[current=page]:text-primary aria-[current=page]:bg-background aria-[current=page]:shadow-sm"
               >
                 {item.name}
               </Link>
@@ -96,7 +98,15 @@ export function Navigation() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem className="sm:hidden min-h-11" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>Switch to {resolvedTheme === "dark" ? "light" : "dark"} theme</DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="sm:hidden min-h-11"
+                    onClick={() =>
+                      setTheme(resolvedTheme === "dark" ? "light" : "dark")
+                    }
+                  >
+                    Switch to {resolvedTheme === "dark" ? "light" : "dark"}{" "}
+                    theme
+                  </DropdownMenuItem>
                   {publicLinks.map((item) => (
                     <DropdownMenuItem asChild key={item.href}>
                       <Link href={item.href} className="min-h-11">
@@ -114,7 +124,7 @@ export function Navigation() {
         <nav
           data-workspace-nav
           aria-label="Mobile workspace"
-          className="fixed bottom-0 inset-x-0 z-50 border-t bg-background lg:hidden pb-[env(safe-area-inset-bottom)]"
+          className="fixed bottom-0 inset-x-0 z-50 border-t bg-background/95 backdrop-blur-md lg:hidden pb-[env(safe-area-inset-bottom)]"
         >
           <div className="grid grid-cols-5 max-w-lg mx-auto">
             {workspace.map((item) => (
@@ -122,7 +132,7 @@ export function Navigation() {
                 key={item.href}
                 href={item.href}
                 aria-current={pathname === item.href ? "page" : undefined}
-                className="min-w-0 flex flex-col items-center gap-1 px-1 py-3 text-muted-foreground aria-[current=page]:text-primary hover:bg-accent"
+                className="min-w-0 flex flex-col items-center gap-1 px-1 py-3 text-muted-foreground aria-[current=page]:text-primary aria-[current=page]:bg-primary/5 hover:bg-accent"
               >
                 <item.icon aria-hidden className="size-5" />
                 <span className="text-xs">{item.name}</span>

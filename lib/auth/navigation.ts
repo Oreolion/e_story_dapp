@@ -18,6 +18,7 @@ export function safeDestination(value: unknown): string | null {
     "/profile",
     "/pricing",
     "/tracker",
+    "/notifications",
     "/books",
   ];
   if (

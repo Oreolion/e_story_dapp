@@ -1,457 +1,618 @@
 "use client";
-import { AI_SETUP_MESSAGE, aiActionErrorMessage } from "@/lib/ai/messages";
-
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { toast } from "react-hot-toast";
-import { motion, AnimatePresence } from "framer-motion";
+import Link from "next/link";
 import {
-  CheckCircle2,
+  CalendarCheck,
   Plus,
-  Sparkles,
-  Loader2,
+  Check,
   Trash2,
-  Sun,
+  Loader2,
+  Sparkles,
   PenLine,
-  CalendarCheck
+  ArrowUpRight,
+  Lock,
 } from "lucide-react";
-
-// FIX: Components are at Root (Up 2 levels: tasks -> app -> root)
-import { useAuth } from "../../components/AuthProvider";
-import { useBrowserSupabase } from "@/app/hooks/useBrowserSupabase";
-
+import { useAuth } from "@/components/AuthProvider";
+import { AuthModal } from "@/components/AuthModal";
 import { useBackgroundMode } from "@/contexts/BackgroundContext";
-
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-
-const MOODS = [
-  { label: "Great", icon: "🌞", value: "great" },
-  { label: "Good", icon: "🙂", value: "good" },
-  { label: "Okay", icon: "😐", value: "okay" },
-  { label: "Tough", icon: "🌧️", value: "tough" },
+import { aiActionErrorMessage } from "@/lib/ai/messages";
+import {
+  emptyLog,
+  completedHabits,
+  localDay,
+  type Habit,
+  type DailyLog,
+} from "@/lib/tracker";
+const moods = [
+  { value: "great", label: "Great", face: "\u2600" },
+  { value: "good", label: "Good", face: "\u25e1" },
+  { value: "okay", label: "Okay", face: "\u2014" },
+  { value: "tough", label: "Tough", face: "\u2602" },
 ];
 
-export default function TasksPage() {
-  const { profile: authInfo, getAccessToken, isLoading: isAuthLoading } = useAuth();
-  const supabase = useBrowserSupabase();
-
-  // Set background mode for this page
-  useBackgroundMode('tracker');
-
-  // Helper to get auth headers for API calls
-  const getAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
-    const token = await getAccessToken();
+export default function TrackerPage() {
+  const { profile, getAccessToken, isLoading } = useAuth();
+  const [login, setLogin] = useState(false);
+  useBackgroundMode("tracker");
+  if (isLoading)
+    return (
+      <p role="status" className="py-20 text-center">
+        Loading your tracker...
+      </p>
+    );
+  if (!profile)
+    return (
+      <section className="mx-auto max-w-lg space-y-4 py-20 text-center">
+        <CalendarCheck aria-hidden className="mx-auto size-12 text-primary" />
+        <h1 className="font-display text-4xl font-semibold">
+          Make room for the everyday.
+        </h1>
+        <p className="text-muted-foreground">
+          Track small habits, check in with yourself and keep the details worth
+          remembering.
+        </p>
+        <Button onClick={() => setLogin(true)}>Log in</Button>
+        <AuthModal
+          isOpen={login}
+          onClose={() => setLogin(false)}
+          returnTo="/tracker"
+        />
+      </section>
+    );
+  return (
+    <TrackerWorkspace
+      key={profile.id}
+      owner={profile.id}
+      token={getAccessToken}
+    />
+  );
+}
+function TrackerWorkspace({
+  owner,
+  token,
+}: {
+  owner: string;
+  token: () => Promise<string | null>;
+}) {
+  const [day] = useState(() => localDay());
+  const [habits, setHabits] = useState<Habit[]>([]);
+  const [log, setLog] = useState<DailyLog>(emptyLog);
+  const logRef = useRef(log);
+  const [title, setTitle] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [operation, setOperation] = useState<string | null>(null);
+  const operationRef = useRef(false);
+  const [dirty, setDirty] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const alive = useRef(true);
+  const loadController = useRef<AbortController | null>(null);
+  const headers = useCallback(async () => {
+    const access = await token();
+    if (!access) throw new Error("Please sign in again.");
+    if (!alive.current) throw new Error("Page closed");
     return {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      Authorization: `Bearer ${access}`,
     };
-  }, [getAccessToken]);
-
-  // Data State
-  const [habits, setHabits] = useState<any[]>([]);
-  const [dailyLog, setDailyLog] = useState<any>(null);
-  
-  // UI State
-  const [newHabitTitle, setNewHabitTitle] = useState("");
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [isAdding, setIsAdding] = useState(false);
-  const [dailyNote, setDailyNote] = useState("");
-  const [currentMood, setCurrentMood] = useState("good");
-
-  const todayStr = new Date().toISOString().split('T')[0];
-
-  // --- Fetch Data via API (bypasses RLS issues for wallet-auth users) ---
-  useEffect(() => {
-    if (isAuthLoading || !authInfo?.id || !supabase) return;
-
-    const loadData = async () => {
-      try {
-        const token = await getAccessToken();
-        if (!token) return;
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        };
-        const res = await fetch(`/api/habits?user_id=${authInfo.id}&date=${todayStr}`, { headers });
-        if (!res.ok) {
-          console.error("Failed to load tracker data:", res.status);
-          return;
-        }
-        const { habits: habitsData, dailyLog: logData } = await res.json();
-
-        setHabits(habitsData || []);
-
-        if (logData) {
-            setDailyLog(logData);
-            setDailyNote(logData.notes || "");
-            setCurrentMood(logData.mood || "good");
-        } else {
-            setDailyLog({ completed_habit_ids: [], notes: "", mood: "good" });
-        }
-      } catch (e) {
-        console.error("Load error", e);
-      }
-    };
-
-    loadData();
-  }, [authInfo?.id, todayStr, getAccessToken, isAuthLoading, supabase]);
-
-  // --- Autosave Helper (via API to bypass RLS) ---
-  const saveLogState = async (updates: any) => {
-    if (!authInfo?.id) return;
-
-    setDailyLog((prev: any) => ({ ...prev, ...updates }));
-
+  }, [token]);
+  const load = useCallback(async () => {
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
+    setLoading(true);
+    setLoadError(false);
     try {
-      const headers = await getAuthHeaders();
+      const res = await fetch(
+        `/api/habits?${new URLSearchParams({ user_id: owner, date: day })}`,
+        {
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: await headers(),
+          signal: controller.signal,
+        },
+      );
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (!alive.current || controller.signal.aborted) return;
+      const next = { ...emptyLog(), ...data.dailyLog };
+      setHabits(data.habits ?? []);
+      logRef.current = next;
+      setLog(next);
+      setDirty(false);
+    } catch {
+      if (alive.current && !controller.signal.aborted) setLoadError(true);
+    } finally {
+      if (alive.current && !controller.signal.aborted) setLoading(false);
+    }
+  }, [headers, owner, day]);
+  useEffect(() => {
+    alive.current = true;
+    void load();
+    return () => {
+      alive.current = false;
+      loadController.current?.abort();
+    };
+  }, [load]);
+  useEffect(() => {
+    if (!dirty && (!draft || savedId)) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, draft, savedId]);
+  const change = (updates: Partial<DailyLog>) => {
+    const next = { ...logRef.current, ...updates };
+    logRef.current = next;
+    setLog(next);
+    setDirty(true);
+    return next;
+  };
+  const save = async (updates: Partial<DailyLog> = {}) => {
+    if (loading || loadError || savingRef.current) return false;
+    const next = change(updates);
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError(false);
+    try {
       const res = await fetch("/api/habits", {
         method: "PUT",
-        headers,
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: await headers(),
+        body: JSON.stringify({ user_id: owner, date: day, ...next }),
+      });
+      if (!res.ok) throw new Error();
+      if (alive.current) {
+        setDirty(false);
+        setSaveError(false);
+      }
+      return true;
+    } catch {
+      if (alive.current) setSaveError(true);
+      return false;
+    } finally {
+      savingRef.current = false;
+      if (alive.current) setSaving(false);
+    }
+  };
+  const run = async (name: string, action: () => Promise<void>) => {
+    if (operationRef.current || savingRef.current || loading || loadError)
+      return;
+    operationRef.current = true;
+    setOperation(name);
+    try {
+      await action();
+    } catch (error) {
+      if (alive.current)
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "That change could not be saved. Please try again.",
+        );
+    } finally {
+      operationRef.current = false;
+      if (alive.current) setOperation(null);
+    }
+  };
+  const addHabit = () =>
+    run("add", async () => {
+      if (!title.trim()) return;
+      const res = await fetch("/api/habits", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: await headers(),
+        body: JSON.stringify({ user_id: owner, title: title.trim() }),
+      });
+      if (!res.ok)
+        throw new Error("Habit could not be added. Please try again.");
+      const data = await res.json();
+      if (alive.current) {
+        setHabits((prev) => [...prev, data.habit]);
+        setTitle("");
+      }
+    });
+  const remove = (habit: Habit) =>
+    run("delete", async () => {
+      if (!window.confirm(`Remove "${habit.title}" from your habits?`)) return;
+      const res = await fetch(
+        `/api/habits?id=${encodeURIComponent(habit.id)}`,
+        {
+          method: "DELETE",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: await headers(),
+        },
+      );
+      if (!res.ok)
+        throw new Error("Habit could not be removed. Your list is unchanged.");
+      if (alive.current)
+        setHabits((prev) => prev.filter((h) => h.id !== habit.id));
+    });
+  const generate = () =>
+    run("generate", async () => {
+      if (!(await save()))
+        throw new Error(
+          "Save your check-in successfully before creating a journal draft.",
+        );
+      const snapshot = logRef.current;
+      const completed = habits
+        .filter((h) => snapshot.completed_habit_ids.includes(h.id))
+        .map((h) => h.title);
+      const remaining = habits
+        .filter((h) => !snapshot.completed_habit_ids.includes(h.id))
+        .map((h) => h.title);
+      const prompt = `Write a short personal journal entry for ${day}, using only these facts. Mood: ${snapshot.mood}. Completed habits: ${completed.join(", ") || "None recorded"}. Remaining habits: ${remaining.join(", ") || "None"}. Notes: ${snapshot.notes}. Use first person, no invented details, maximum 150 words.`;
+      const res = await fetch("/api/ai/enhance", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: await headers(),
+        body: JSON.stringify({ text: prompt, task: "tracker" }),
+      });
+      const data = await res.json();
+      if (!res.ok)
+        throw new Error(
+          aiActionErrorMessage(
+            data,
+            "Journal assistance is temporarily unavailable. Your check-in is saved.",
+          ),
+        );
+      if (typeof data.text !== "string" || !data.text.trim())
+        throw new Error("No draft was returned. Your check-in is saved.");
+      if (alive.current) {
+        setDraft(data.text);
+        setSavedId(null);
+      }
+    });
+  const saveJournal = () =>
+    run("journal", async () => {
+      const res = await fetch("/api/journal/save", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: await headers(),
         body: JSON.stringify({
-          user_id: authInfo.id,
-          date: todayStr,
-          completed_habit_ids: dailyLog?.completed_habit_ids || [],
-          notes: dailyNote,
-          mood: currentMood,
-          ...updates,
+          title: `Daily Log: ${day}`,
+          content: draft,
+          mood: log.mood,
+          story_date: day,
+          story_type: "personal_journal",
+          is_public: false,
+          tags: ["auto-generated", "daily-tracker"],
         }),
       });
-      if (!res.ok) {
-        const err = await res.json();
-        console.error("Autosave failed:", err.error);
+      if (!res.ok)
+        throw new Error(
+          "Journal could not be saved. Your draft is still here; please retry.",
+        );
+      const data = await res.json();
+      if (alive.current) {
+        setSavedId(data.data.id);
+        toast.success("Private journal saved");
       }
-    } catch (error) {
-      console.error("Autosave failed:", error);
-    }
-  };
-
-  // --- Actions ---
-
- const handleAddHabit = async () => {
-  if (!newHabitTitle.trim()) return;
-  if (!authInfo?.id) return toast.error("Sign in required");
-
-  setIsAdding(true);
-
-  try {
-    const headers = await getAuthHeaders();
-    const res = await fetch("/api/habits", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ user_id: authInfo.id, title: newHabitTitle })
     });
-
-    if (!res.ok) {
-      const errData = await res.json();
-      throw new Error(errData.error || "Failed to add habit");
-    }
-
-    const { habit } = await res.json();
-    setHabits([...habits, habit]);
-    setNewHabitTitle("");
-    toast.success("Habit added");
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Failed to add habit";
-    toast.error(message);
-  } finally {
-    setIsAdding(false);
-  }
-};
-
-
-  const handleDeleteHabit = async (id: string) => {
-    setHabits(habits.filter(h => h.id !== id)); // Optimistic
-    try {
-      const headers = await getAuthHeaders();
-      const res = await fetch(`/api/habits?id=${id}`, { method: "DELETE", headers });
-      if (!res.ok) {
-        console.error("Delete failed");
-      }
-      toast.success("Habit removed");
-    } catch (error) {
-      console.error("Delete error:", error);
-      toast.error("Failed to remove habit");
-    }
-  };
-
-  const toggleHabit = async (habitId: string) => {
-    if (!dailyLog) return;
-
-    const currentCompleted = new Set(dailyLog.completed_habit_ids || []);
-    if (currentCompleted.has(habitId)) {
-        currentCompleted.delete(habitId);
-    } else {
-        currentCompleted.add(habitId);
-    }
-
-    const newCompletedArray = Array.from(currentCompleted);
-    saveLogState({ completed_habit_ids: newCompletedArray });
-  };
-
-  // --- Journal Generation ---
-
-  const handleAutoJournal = async () => {
-    if (isGenerating) return;
-    if (!authInfo?.id) return toast.error("Sign in required");
-
-    // Save state before generating
-    await saveLogState({ notes: dailyNote, mood: currentMood });
-
-    setIsGenerating(true);
-
-    try {
-        const completedList = habits
-            .filter(h => dailyLog?.completed_habit_ids?.includes(h.id))
-            .map(h => h.title).join(", ");
-
-        const missedList = habits
-            .filter(h => !dailyLog?.completed_habit_ids?.includes(h.id))
-            .map(h => h.title).join(", ");
-
-        const prompt = `
-          Write a short, personal journal entry for today (${todayStr}).
-
-          Context:
-          - Mood: ${currentMood}
-          - Completed Tasks: ${completedList || "Just relaxing"}
-          - Untouched Tasks: ${missedList || "None"}
-          - My Notes: "${dailyNote}"
-
-          Instructions:
-          - Weave these facts into a cohesive narrative.
-          - Be reflective but concise (max 150 words).
-          - Use "I" statements.
-        `;
-
-        const headers = await getAuthHeaders();
-        const enhanceRes = await fetch("/api/ai/enhance", {
-             method: "POST",
-             headers,
-             body: JSON.stringify({ text: prompt, task: "tracker" })
-        });
-
-        const generated = await enhanceRes.json();
-        if (!enhanceRes.ok) throw new Error(aiActionErrorMessage(generated, "AI generation failed"));
-        const { text: generatedEntry } = generated;
-
-        const saveRes = await fetch("/api/journal/save", {
-            method: "POST",
-            headers,
-            body: JSON.stringify({
-                title: `Daily Log: ${new Date().toLocaleDateString()}`,
-                content: generatedEntry,
-                mood: currentMood,
-                tags: ["auto-generated", "daily-tracker"],
-            }),
-        });
-
-        if (!saveRes.ok) {
-            const err = await saveRes.json();
-            throw new Error(err.error || "Failed to save journal");
-        }
-
-        toast.success("Journal Created!");
-
-    } catch (err) {
-        console.error(err);
-        toast.error(err instanceof Error && err.message === AI_SETUP_MESSAGE ? AI_SETUP_MESSAGE : "Failed to generate journal");
-    } finally {
-        setIsGenerating(false);
-    }
-  };
-
-  const completionRate = habits.length > 0 
-    ? Math.round(((dailyLog?.completed_habit_ids?.length || 0) / habits.length) * 100) 
+  const busy = loading || !!operation || saving || loadError;
+  const count = completedHabits(habits, log);
+  const progress = habits.length
+    ? Math.round((count / habits.length) * 100)
     : 0;
-
-  if (!authInfo?.id) {
-      return (
-        <div className="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-4">
-            <CalendarCheck className="w-12 h-12 text-purple-600" />
-            <h2 className="text-2xl font-semibold">Daily Tracker</h2>
-            <p className="text-gray-500">Sign in to track your day.</p>
-        </div>
-      );
-  }
-
   return (
-    <div className="max-w-4xl mx-auto space-y-8 pb-20">
-        {/* Header Section */}
-        <div className="flex flex-col md:flex-row justify-between items-end gap-4 border-b pb-6 dark:border-gray-800">
-            <div>
-                <h1 className="text-3xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
-                   <span className="text-4xl">📝</span> Daily Command Center
-                </h1>
-                <p className="text-gray-500 mt-2">Track habits, log thoughts, and let AI write your story.</p>
-            </div>
-            <div className="text-right hidden md:block">
-                <p className="text-sm font-medium text-gray-400 uppercase tracking-wide">Today&apos;s Progress</p>
-                <div className="flex items-end gap-2 justify-end">
-                    <span className="text-4xl font-bold text-emerald-600">{completionRate}%</span>
-                </div>
-            </div>
+    <section className="tracker-workspace">
+      <header className="tracker-masthead">
+        <div>
+          <p className="eyebrow">A little progress, a lasting story</p>
+          <h1>Daily Tracker</h1>
+          <p>Small habits. Honest check-ins. Your day, remembered.</p>
         </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* LEFT COLUMN: Habits */}
-            <div className="lg:col-span-2 space-y-6">
-                
-                {/* Progress Card (Mobile Only) */}
-                <div className="md:hidden">
-                    <Card className="bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100">
-                        <CardContent className="pt-6 flex items-center justify-between">
-                            <span className="font-semibold text-emerald-800 dark:text-emerald-200">Daily Progress</span>
-                            <span className="text-2xl font-bold text-emerald-600">{completionRate}%</span>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* Habits List */}
-                <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                        <h3 className="text-lg font-semibold flex items-center gap-2">
-                            <CheckCircle2 className="w-5 h-5 text-emerald-500"/> Habits
-                        </h3>
-                        <Badge variant="outline">{dailyLog?.completed_habit_ids?.length || 0} / {habits.length}</Badge>
-                    </div>
-
-                    <AnimatePresence>
-                        {habits.map((habit) => {
-                            const isCompleted = dailyLog?.completed_habit_ids?.includes(habit.id);
-                            return (
-                                <motion.div 
-                                    key={habit.id}
-                                    layout
-                                    initial={{ opacity: 0, scale: 0.95 }}
-                                    animate={{ opacity: 1, scale: 1 }}
-                                    exit={{ opacity: 0, scale: 0.9 }}
-                                    className="group"
-                                >
-                                    <div 
-                                        className={`
-                                            flex items-center justify-between p-4 rounded-xl border transition-all cursor-pointer
-                                            ${isCompleted 
-                                                ? 'bg-emerald-50/50 border-emerald-200 dark:bg-emerald-900/20 dark:border-emerald-800' 
-                                                : 'bg-white border-gray-200 hover:border-purple-300 dark:bg-gray-900 dark:border-gray-800'
-                                            }
-                                        `}
-                                        onClick={() => toggleHabit(habit.id)}
-                                    >
-                                        <div className="flex items-center gap-4">
-                                            <div className={`
-                                                w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors
-                                                ${isCompleted ? 'bg-emerald-500 border-emerald-500' : 'border-gray-300'}
-                                            `}>
-                                                {isCompleted && <CheckCircle2 className="w-4 h-4 text-white" />}
-                                            </div>
-                                            <span className={`font-medium ${isCompleted ? 'text-gray-400 line-through' : 'text-gray-900 dark:text-gray-100'}`}>
-                                                {habit.title}
-                                            </span>
-                                        </div>
-                                        <Button 
-                                            variant="ghost" 
-                                            size="icon" 
-                                            className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 hover:bg-red-50"
-                                            onClick={(e) => { e.stopPropagation(); handleDeleteHabit(habit.id); }}
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </Button>
-                                    </div>
-                                </motion.div>
-                            );
-                        })}
-                    </AnimatePresence>
-
-                    {/* Add New Habit */}
-                    <div className="flex gap-3 pt-2">
-                        <Input 
-                            placeholder="Add a new habit (e.g. Drink Water)" 
-                            value={newHabitTitle}
-                            onChange={(e) => setNewHabitTitle(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && handleAddHabit()}
-                            className="bg-gray-50 dark:bg-gray-900"
-                        />
-                        <Button onClick={handleAddHabit} variant="secondary" disabled={isAdding}>
-                            {isAdding ? <Loader2 className="w-4 h-4 animate-spin"/> : <Plus className="w-4 h-4" />}
-                        </Button>
-                    </div>
-                </div>
+        <div className="tracker-date">
+          <CalendarCheck aria-hidden />
+          <time dateTime={day}>
+            {new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+            })}
+          </time>
+        </div>
+      </header>
+      {loadError && (
+        <div role="alert" className="tracker-alert">
+          Your tracker could not be loaded. Your existing data has not been
+          changed.
+          <Button variant="outline" onClick={load}>
+            Retry tracker
+          </Button>
+        </div>
+      )}
+      <div className="tracker-grid">
+        <div className="space-y-6">
+          <section className="tracker-panel">
+            <header className="tracker-panel-heading">
+              <div>
+                <p className="eyebrow">One step at a time</p>
+                <h2>Daily habits</h2>
+              </div>
+              <span className="tracker-count">
+                {count}
+                <span> / {habits.length}</span>
+              </span>
+            </header>
+            <div
+              className="tracker-progress"
+              role="progressbar"
+              aria-label="Daily habit progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress}
+            >
+              <span style={{ width: `${progress}%` }} />
             </div>
-
-            {/* RIGHT COLUMN: Context & AI */}
-            <div className="space-y-6">
-                
-                {/* Mood Selector */}
-                <Card className="border-0 shadow-md bg-gradient-to-br from-purple-50 to-blue-50 dark:from-gray-900 dark:to-gray-800">
-                    <CardHeader className="pb-3">
-                        <CardTitle className="text-base flex items-center gap-2">
-                            <Sun className="w-4 h-4 text-orange-500"/> How was today?
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="grid grid-cols-4 gap-2">
-                            {MOODS.map((m) => (
-                                <button
-                                    key={m.value}
-                                    onClick={() => {
-                                        setCurrentMood(m.value);
-                                        saveLogState({ mood: m.value });
-                                    }}
-                                    className={`
-                                        flex flex-col items-center justify-center p-2 rounded-lg transition-all
-                                        ${currentMood === m.value ? 'bg-white shadow-sm ring-2 ring-purple-400 scale-105' : 'hover:bg-white/50'}
-                                    `}
-                                >
-                                    <span className="text-2xl mb-1">{m.icon}</span>
-                                    <span className="text-[10px] font-medium uppercase text-gray-500">{m.label}</span>
-                                </button>
-                            ))}
-                        </div>
-                    </CardContent>
-                </Card>
-
-                {/* Quick Notes */}
-                <Card className="border-0 shadow-md">
-                    <CardHeader className="pb-3">
-                        <CardTitle className="text-base flex items-center gap-2">
-                            <PenLine className="w-4 h-4 text-blue-500"/> Daily Brain Dump
-                        </CardTitle>
-                        <CardDescription>Jot down raw thoughts. AI will refine them.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <Textarea 
-                            placeholder="I felt productive today, but struggled with..."
-                            className="min-h-[120px] resize-none bg-gray-50 dark:bg-gray-900 border-0 focus-visible:ring-1"
-                            value={dailyNote}
-                            onChange={(e) => setDailyNote(e.target.value)}
-                            onBlur={() => saveLogState({ notes: dailyNote })} // Auto-save on focus lost
-                        />
-                    </CardContent>
-                </Card>
-
-                {/* Generator */}
-                <div className="pt-4">
-                    <Button 
-                        onClick={handleAutoJournal} 
-                        disabled={isGenerating}
-                        className="w-full h-12 text-lg bg-gradient-to-r from-purple-600 to-indigo-600 shadow-lg hover:shadow-purple-500/25 hover:scale-[1.02] transition-all"
+            <p className="mt-2 text-xs text-muted-foreground">
+              {habits.length
+                ? `${progress}% complete · Every small step counts.`
+                : "Start with one small habit you want to keep."}
+            </p>
+            {loading ? (
+              <p role="status" className="py-10 text-center">
+                Loading your day...
+              </p>
+            ) : !habits.length && !loadError ? (
+              <div className="tracker-empty">
+                <CalendarCheck aria-hidden />
+                <h3>A rhythm that&apos;s yours.</h3>
+                <p>
+                  Add your first habit below. A walk, a page, a moment to pause.
+                </p>
+              </div>
+            ) : (
+              <ul className="tracker-habits">
+                {habits.map((h) => (
+                  <li key={h.id}>
+                    <button
+                      type="button"
+                      className="tracker-habit"
+                      role="checkbox"
+                      aria-checked={log.completed_habit_ids.includes(h.id)}
+                      disabled={busy}
+                      onClick={() => {
+                        if (savingRef.current || operationRef.current) return;
+                        const completed = new Set(
+                          logRef.current.completed_habit_ids,
+                        );
+                        if (completed.has(h.id)) completed.delete(h.id);
+                        else completed.add(h.id);
+                        void save({ completed_habit_ids: [...completed] });
+                      }}
                     >
-                        {isGenerating ? (
-                            <><Loader2 className="w-5 h-5 animate-spin mr-2" /> Writing...</>
-                        ) : (
-                            <><Sparkles className="w-5 h-5 mr-2" /> Generate Journal</>
+                      <span className="tracker-checkbox">
+                        {log.completed_habit_ids.includes(h.id) && (
+                          <Check aria-hidden />
                         )}
+                      </span>
+                      <span>{h.title}</span>
+                    </button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      disabled={busy}
+                      onClick={() => remove(h)}
+                      aria-label={`Remove ${h.title}`}
+                    >
+                      <Trash2 aria-hidden className="size-4" />
                     </Button>
-                    <p className="text-xs text-center text-gray-400 mt-3">
-                        Creates a Story entry from your completed habits & notes.
-                    </p>
-                </div>
-
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form
+              className="mt-5 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void addHabit();
+              }}
+            >
+              <label className="sr-only" htmlFor="new-habit">
+                New habit
+              </label>
+              <Input
+                id="new-habit"
+                maxLength={200}
+                disabled={busy}
+                placeholder="A small habit to keep..."
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+              <Button
+                type="submit"
+                disabled={busy || !title.trim()}
+                aria-label="Add habit"
+              >
+                {operation === "add" ? (
+                  <Loader2 aria-hidden className="size-4 animate-spin" />
+                ) : (
+                  <Plus aria-hidden className="size-4" />
+                )}
+              </Button>
+            </form>
+          </section>
+          <section className="tracker-panel">
+            <header className="tracker-panel-heading">
+              <div>
+                <p className="eyebrow">The details worth keeping</p>
+                <h2>A note to yourself</h2>
+              </div>
+              <PenLine aria-hidden className="size-5 text-primary" />
+            </header>
+            <label
+              htmlFor="daily-notes"
+              className="mb-3 block text-sm text-muted-foreground"
+            >
+              What stood out? What would you like to remember?
+            </label>
+            <Textarea
+              id="daily-notes"
+              maxLength={6000}
+              rows={7}
+              disabled={busy}
+              value={log.notes}
+              onChange={(e) => change({ notes: e.target.value })}
+              onBlur={() => {
+                if (dirty && !savingRef.current && !operationRef.current)
+                  void save();
+              }}
+              placeholder="A conversation, a small win, something you're working through..."
+            />
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <p role="status" className="text-xs text-muted-foreground">
+                {saving
+                  ? "Saving check-in..."
+                  : saveError
+                    ? "Not saved. Your changes are still here."
+                    : dirty
+                      ? "Unsaved changes"
+                      : "All changes saved"}
+              </p>
+              <Button
+                variant="outline"
+                disabled={busy || !dirty}
+                onClick={() => save()}
+              >
+                Save check-in
+              </Button>
             </div>
+            {saveError && (
+              <p role="alert" className="mt-2 text-sm text-destructive">
+                Check your connection and select Save check-in to retry.
+              </p>
+            )}
+          </section>
         </div>
-    </div>
+        <aside className="space-y-6">
+          <section className="tracker-panel">
+            <p className="eyebrow">Pause & check in</p>
+            <h2 className="mt-2">How are you feeling?</h2>
+            <div className="tracker-moods" role="group" aria-label="Daily mood">
+              {moods.map((m) => (
+                <button
+                  type="button"
+                  key={m.value}
+                  aria-pressed={log.mood === m.value}
+                  disabled={busy}
+                  onClick={() => {
+                    if (!savingRef.current && !operationRef.current)
+                      void save({ mood: m.value });
+                  }}
+                >
+                  <span aria-hidden>{m.face}</span>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              There&apos;s no right answer. This space is for you.
+            </p>
+          </section>
+          <section className="tracker-panel tracker-journal">
+            <Sparkles aria-hidden className="size-6 text-primary" />
+            <h2>From your day to your story.</h2>
+            <p>
+              Turn this check-in into a journal draft. Read it, make it yours,
+              then choose whether to save.
+            </p>
+            <Button
+              className="mt-4 w-full"
+              disabled={busy || !!draft}
+              onClick={generate}
+            >
+              {operation === "generate" ? (
+                <>
+                  <Loader2 aria-hidden className="mr-2 size-4 animate-spin" />
+                  Preparing draft...
+                </>
+              ) : (
+                "Create journal draft"
+              )}
+            </Button>
+            <p className="mt-3 flex items-start gap-2 text-xs">
+              <Lock aria-hidden className="mt-0.5 size-3 shrink-0" />
+              Optional AI assistance sends this check-in to the configured
+              provider only when you ask.
+            </p>
+            <Link
+              href="/record"
+              className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"
+            >
+              Prefer to write your own?
+              <ArrowUpRight aria-hidden className="size-4" />
+            </Link>
+          </section>
+        </aside>
+      </div>
+      {draft && (
+        <section className="tracker-panel space-y-4">
+          <p className="eyebrow">Your words, your choice</p>
+          <h2>Review your journal draft</h2>
+          <p className="text-sm text-muted-foreground">
+            AI can miss details. Edit this draft before saving it as a private
+            journal.
+          </p>
+          <label htmlFor="journal-draft" className="sr-only">
+            Journal draft
+          </label>
+          <Textarea
+            id="journal-draft"
+            rows={8}
+            maxLength={20000}
+            value={draft}
+            disabled={!!operation || !!savedId}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <div className="flex flex-wrap gap-2">
+            {savedId ? (
+              <Link
+                className="inline-flex min-h-11 items-center gap-2 font-medium text-primary"
+                href={`/story/${savedId}`}
+              >
+                Read your saved journal
+                <ArrowUpRight aria-hidden className="size-4" />
+              </Link>
+            ) : (
+              <>
+                <Button
+                  disabled={!!operation || !draft.trim()}
+                  onClick={saveJournal}
+                >
+                  {operation === "journal"
+                    ? "Saving..."
+                    : "Save private journal"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={!!operation}
+                  onClick={() => {
+                    if (window.confirm("Discard this unsaved journal draft..."))
+                      setDraft("");
+                  }}
+                >
+                  Discard draft
+                </Button>
+              </>
+            )}
+          </div>
+        </section>
+      )}
+    </section>
   );
 }

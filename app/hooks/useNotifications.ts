@@ -1,11 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { toast } from "react-hot-toast";
-import { useAuth } from "../../components/AuthProvider";
-
-
-// ============================================
-// Types
-// ============================================
+import { useAuth } from "@/components/AuthProvider";
 
 export interface Notification {
   id: string;
@@ -16,7 +11,8 @@ export interface Notification {
     | "tip"
     | "follow"
     | "book_published"
-    | "story_mentioned";
+    | "story_mentioned"
+    | "subscription";
   title: string;
   message: string;
   related_user_id?: string;
@@ -24,430 +20,238 @@ export interface Notification {
   link?: string;
   read: boolean;
   created_at: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
-
 interface FetchNotificationsParams {
   limit?: number;
   offset?: number;
   unreadOnly?: boolean;
 }
+type Change = {
+  owner: string;
+  action: "read" | "readAll" | "delete" | "deleteAll";
+  id?: string;
+};
+const CHANGE = "estories-notifications-change";
 
-interface UseNotificationsReturn {
-  notifications: Notification[];
-  unreadCount: number;
-  loading: boolean;
-  error: string | null;
-  hasMore: boolean;
-  fetchNotifications: (params?: FetchNotificationsParams) => Promise<void>;
-  fetchUnreadCount: () => Promise<void>;
-  createNotification: (
-    payload: Omit<Notification, "id" | "user_id" | "read" | "created_at">
-  ) => Promise<void>;
-  markAsRead: (notificationId: string) => Promise<void>;
-  markAllAsRead: () => Promise<void>;
-  deleteNotification: (notificationId: string) => Promise<void>;
-  deleteAllNotifications: () => Promise<void>;
-  subscribe: () => void;
-  unsubscribe: () => void;
-}
-
-// ============================================
-// Hook Implementation
-// ============================================
-
-export function useNotifications(): UseNotificationsReturn {
+export function useNotifications(onlyUnread = false) {
   const { getAccessToken, profile, isLoading: isAuthLoading } = useAuth();
-
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const owner = isAuthLoading ? null : (profile?.id ?? null);
+  const ownerRef = useRef(owner);
+  ownerRef.current = owner;
+  const [state, setState] = useState<{
+    owner: string | null;
+    items: Notification[];
+    unread: number;
+    hasMore: boolean;
+  }>({ owner, items: [], unread: 0, hasMore: false });
   const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState(false);
+  const pendingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(false);
-  const [currentPage, setCurrentPage] = useState(0);
+  const requestRef = useRef(0);
+  const controllerRef = useRef<AbortController | null>(null);
 
-  const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-
-  /**
-   * Fetch notifications from API
-   */
-  const fetchNotifications = useCallback(
-    async (params: FetchNotificationsParams = {}) => {
-      if (isAuthLoading || !profile?.id) {
-        return;
-      }
-
-      const token = await getAccessToken();
-      if (!token) {
-        return;
-      }
-
-      try {
-        setLoading(true);
-        setError(null);
-
-        const { limit = 20, offset = 0, unreadOnly = false } = params;
-
-        const queryParams = new URLSearchParams({
-          limit: limit.toString(),
-          offset: offset.toString(),
-          unreadOnly: unreadOnly.toString(),
-        });
-
-        const response = await fetch(`/api/notifications?${queryParams}`, {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        });
-
-        if (!response.ok) {
-          throw new Error(`Failed to fetch notifications: ${response.status}`);
-        }
-
-        const data = await response.json();
-
-        if (data.success) {
-          setNotifications(
-            offset === 0 ? data.data : [...notifications, ...data.data]
-          );
-          setHasMore(data.pagination.hasMore);
-          setCurrentPage(offset / limit + 1);
-        } else {
-          setError(data.error || "Failed to fetch notifications");
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Unknown error";
-        setError(message);
-        console.error("Error fetching notifications:", err);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [isAuthLoading, profile?.id, getAccessToken, notifications]
-  );
-
-  /**
-   * Fetch unread notification count
-   */
   const fetchUnreadCount = useCallback(async () => {
-    if (isAuthLoading || !profile?.id) return;
-
-    const token = await getAccessToken();
-    if (!token) return;
-
+    if (!owner) return;
+    const generation = requestRef.current;
     try {
-      const response = await fetch("/api/notifications?count=true", {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.success) {
-          setUnreadCount(data.unreadCount);
-        }
-      }
-    } catch (err) {
-      console.error("Error fetching unread count:", err);
-    }
-  }, [isAuthLoading, profile?.id, getAccessToken]);
-
-  /**
-   * Create a new notification
-   */
-  const createNotification = useCallback(
-    async (
-      payload: Omit<Notification, "id" | "user_id" | "read" | "created_at">
-    ) => {
       const token = await getAccessToken();
-      if (!token) {
-        setError("No auth token found");
-        return;
-      }
-
-      try {
-        const response = await fetch("/api/notifications", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(payload),
-        });
-
-        if (!response.ok) {
-          throw new Error(`Failed to create notification: ${response.status}`);
-        }
-
-        const data = await response.json();
-
-        if (data.success) {
-          setNotifications([data.data, ...notifications]);
-          toast.success("Notification created");
-        } else {
-          setError(data.error);
-          toast.error(data.error || "Failed to create notification");
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Unknown error";
-        setError(message);
-        console.error("Error creating notification:", err);
-        toast.error(message);
-      }
-    },
-    [getAccessToken, notifications]
-  );
-
-  /**
-   * Mark notification as read
-   */
-  const markAsRead = useCallback(
-    async (notificationId: string) => {
-      const token = await getAccessToken();
-      if (!token) {
-        setError("No auth token found");
-        return;
-      }
-
-      try {
-        const response = await fetch("/api/notifications", {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ notificationId }),
-        });
-
-        if (!response.ok) {
-          throw new Error(`Failed to update notification: ${response.status}`);
-        }
-
-        const data = await response.json();
-
-        if (data.success) {
-          setNotifications(
-            notifications.map((n) =>
-              n.id === notificationId ? { ...n, read: true } : n
-            )
-          );
-          setUnreadCount(Math.max(0, unreadCount - 1));
-        } else {
-          setError(data.error);
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Unknown error";
-        setError(message);
-        console.error("Error marking notification as read:", err);
-      }
-    },
-    [getAccessToken, notifications, unreadCount]
-  );
-
-  /**
-   * Mark all notifications as read
-   */
-  const markAllAsRead = useCallback(async () => {
-    const token = await getAccessToken();
-    if (!token) {
-      setError("No auth token found");
-      return;
-    }
-
-    try {
-      const response = await fetch("/api/notifications", {
-        method: "PUT",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ markAllAsRead: true }),
+      if (!token || ownerRef.current !== owner) return;
+      const res = await fetch("/api/notifications?count=true", {
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { Authorization: `Bearer ${token}` },
       });
-
-      if (!response.ok) {
-        throw new Error(`Failed to mark all as read: ${response.status}`);
-      }
-
-      const data = await response.json();
-
-      if (data.success) {
-        setNotifications(notifications.map((n) => ({ ...n, read: true })));
-        setUnreadCount(0);
-        toast.success("All notifications marked as read");
-      } else {
-        setError(data.error);
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Unknown error";
-      setError(message);
-      console.error("Error marking all as read:", err);
-    }
-  }, [getAccessToken, notifications]);
-
-  /**
-   * Delete a notification
-   */
-  const deleteNotification = useCallback(
-    async (notificationId: string) => {
-      const token = await getAccessToken();
-      if (!token) {
-        setError("No auth token found");
-        return;
-      }
-
-      try {
-        const response = await fetch("/api/notifications", {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ notificationId }),
-        });
-
-        if (!response.ok) {
-          throw new Error(`Failed to delete notification: ${response.status}`);
-        }
-
-        const data = await response.json();
-
-        if (data.success) {
-          setNotifications(
-            notifications.filter((n) => n.id !== notificationId)
-          );
-          toast.success("Notification deleted");
-        } else {
-          setError(data.error);
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Unknown error";
-        setError(message);
-        console.error("Error deleting notification:", err);
-      }
-    },
-    [getAccessToken, notifications]
-  );
-
-  /**
-   * Delete all notifications
-   */
-  const deleteAllNotifications = useCallback(async () => {
-    const token = await getAccessToken();
-    if (!token) {
-      setError("No auth token found");
-      return;
-    }
-
-    try {
-      const response = await fetch("/api/notifications", {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ deleteAll: true }),
-      });
-
-      if (!response.ok) {
-        throw new Error(
-          `Failed to delete all notifications: ${response.status}`
+      if (!res.ok) return;
+      const data = await res.json();
+      if (
+        data.success &&
+        ownerRef.current === owner &&
+        generation === requestRef.current
+      )
+        setState((prev) =>
+          prev.owner === owner ? { ...prev, unread: data.unreadCount } : prev,
         );
+    } catch {
+      /* The list has its own retryable error state. */
+    }
+  }, [owner, getAccessToken]);
+
+  const fetchNotifications = useCallback(
+    async ({
+      limit = 20,
+      offset = 0,
+      unreadOnly = onlyUnread,
+    }: FetchNotificationsParams = {}) => {
+      if (!owner) return;
+      const request = ++requestRef.current;
+      controllerRef.current?.abort();
+      const controller = new AbortController();
+      controllerRef.current = controller;
+      setLoading(true);
+      setError(null);
+      try {
+        const token = await getAccessToken();
+        if (!token)
+          throw new Error("Please sign in again to load notifications.");
+        if (controller.signal.aborted || ownerRef.current !== owner) return;
+        const query = new URLSearchParams({
+          limit: String(limit),
+          offset: String(offset),
+          unreadOnly: String(unreadOnly),
+        });
+        const res = await fetch(`/api/notifications?${query}`, {
+          credentials: "same-origin",
+          cache: "no-store",
+          signal: controller.signal,
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok)
+          throw new Error(
+            "Notifications could not be loaded. Please try again.",
+          );
+        const data = await res.json();
+        if (!data.success || !Array.isArray(data.data))
+          throw new Error(
+            "Notifications could not be loaded. Please try again.",
+          );
+        if (request !== requestRef.current || ownerRef.current !== owner)
+          return;
+        setState((prev) => {
+          const items =
+            offset === 0 || prev.owner !== owner
+              ? data.data
+              : [...prev.items, ...data.data];
+          return {
+            owner,
+            unread: prev.owner === owner ? prev.unread : 0,
+            items: [
+              ...new Map<string, Notification>(
+                items.map((n: Notification) => [n.id, n]),
+              ).values(),
+            ],
+            hasMore: !!data.pagination?.hasMore,
+          };
+        });
+      } catch {
+        if (
+          !controller.signal.aborted &&
+          request === requestRef.current &&
+          ownerRef.current === owner
+        )
+          setError("Notifications could not be loaded. Please try again.");
+      } finally {
+        if (request === requestRef.current && ownerRef.current === owner)
+          setLoading(false);
       }
+    },
+    [owner, getAccessToken, onlyUnread],
+  );
 
-      const data = await response.json();
-
-      if (data.success) {
-        setNotifications([]);
-        setUnreadCount(0);
-        toast.success("All notifications deleted");
-      } else {
-        setError(data.error);
+  const mutate = useCallback(
+    async (action: Change["action"], id?: string) => {
+      if (!owner || pendingRef.current) return;
+      pendingRef.current = true;
+      setPending(true);
+      setError(null);
+      try {
+        const token = await getAccessToken();
+        if (!token) throw new Error();
+        if (ownerRef.current !== owner) return;
+        const res = await fetch("/api/notifications", {
+          method: action.startsWith("delete") ? "DELETE" : "PUT",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(
+            action === "readAll"
+              ? { markAllAsRead: true }
+              : action === "deleteAll"
+                ? { deleteAll: true }
+                : { notificationId: id },
+          ),
+        });
+        if (!res.ok || !(await res.json()).success) throw new Error();
+        if (ownerRef.current === owner)
+          window.dispatchEvent(
+            new CustomEvent<Change>(CHANGE, { detail: { owner, action, id } }),
+          );
+      } catch {
+        if (ownerRef.current === owner) {
+          setError("That change could not be saved. Please try again.");
+          toast.error("Notification update failed. Please try again.");
+        }
+      } finally {
+        pendingRef.current = false;
+        setPending(false);
       }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Unknown error";
-      setError(message);
-      console.error("Error deleting all notifications:", err);
-    }
-  }, [getAccessToken]);
+    },
+    [owner, getAccessToken],
+  );
 
-  /**
-   * Subscribe to real-time notifications (polling)
-   */
-  const subscribe = useCallback(() => {
-    if (isAuthLoading || !profile?.id) return;
-
-    fetchUnreadCount();
-    fetchNotifications();
-  }, [isAuthLoading, profile?.id, fetchNotifications, fetchUnreadCount]);
-
-  /**
-   * Unsubscribe from notifications
-   */
-  const unsubscribe = useCallback(() => {
-    if (pollingIntervalRef.current) {
-      clearInterval(pollingIntervalRef.current);
-      pollingIntervalRef.current = null;
-    }
-
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
-  }, []);
-
-  /**
-   * Auto-fetch on mount when auth is ready, poll unread count on a stable interval
-   */
   useEffect(() => {
-    if (isAuthLoading || !profile?.id) return;
-
-    // Initial fetch (once)
-    fetchUnreadCount();
-    fetchNotifications();
-
-    // Poll unread count every 30 seconds — stable interval, no cascade
-    pollingIntervalRef.current = setInterval(() => {
-      getAccessToken().then((token) => {
-        if (!token) return;
-        fetch("/api/notifications?count=true", {
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        })
-          .then((res) => res.ok ? res.json() : null)
-          .then((data) => { if (data?.success) setUnreadCount(data.unreadCount); })
-          .catch(() => {});
+    setState({ owner, items: [], unread: 0, hasMore: false });
+    setError(null);
+    setLoading(!!owner);
+    if (!owner) return;
+    void fetchNotifications();
+    void fetchUnreadCount();
+    const change = (event: Event) => {
+      const update = (event as CustomEvent<Change>).detail;
+      if (update.owner !== owner) return;
+      // Invalidate a list response taken before the mutation.
+      ++requestRef.current;
+      controllerRef.current?.abort();
+      setLoading(false);
+      setState((prev) => {
+        if (prev.owner !== owner) return prev;
+        const items =
+          update.action === "deleteAll"
+            ? []
+            : update.action === "delete"
+              ? prev.items.filter((n) => n.id !== update.id)
+              : prev.items.map((n) =>
+                  update.action === "readAll" || n.id === update.id
+                    ? { ...n, read: true }
+                    : n,
+                );
+        return {
+          ...prev,
+          items: onlyUnread ? items.filter((n) => !n.read) : items,
+          unread: update.action.endsWith("All") ? 0 : prev.unread,
+          hasMore: update.action === "deleteAll" ? false : prev.hasMore,
+        };
       });
-    }, 30000);
-
-    return () => {
-      if (pollingIntervalRef.current) {
-        clearInterval(pollingIntervalRef.current);
-        pollingIntervalRef.current = null;
-      }
+      void fetchUnreadCount();
     };
-    // Only re-run when auth state truly changes, NOT when callbacks/state update
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthLoading, profile?.id]);
+    window.addEventListener(CHANGE, change);
+    const poll = setInterval(() => {
+      if (document.visibilityState === "visible") void fetchUnreadCount();
+    }, 30000);
+    return () => {
+      ++requestRef.current;
+      controllerRef.current?.abort();
+      clearInterval(poll);
+      window.removeEventListener(CHANGE, change);
+    };
+  }, [owner, fetchNotifications, fetchUnreadCount, onlyUnread]);
 
   return {
-    notifications,
-    unreadCount,
+    notifications: state.owner === owner ? state.items : [],
+    unreadCount: state.owner === owner ? state.unread : 0,
+    hasMore: state.owner === owner && state.hasMore,
     loading,
+    pending,
     error,
-    hasMore,
     fetchNotifications,
     fetchUnreadCount,
-    createNotification,
-    markAsRead,
-    markAllAsRead,
-    deleteNotification,
-    deleteAllNotifications,
-    subscribe,
-    unsubscribe,
+    markAsRead: (id: string) => mutate("read", id),
+    markAllAsRead: () => mutate("readAll"),
+    deleteNotification: (id: string) => mutate("delete", id),
+    deleteAllNotifications: () => mutate("deleteAll"),
   };
 }

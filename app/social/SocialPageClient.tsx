@@ -125,7 +125,7 @@ export default function SocialPage({ home = false }: { home?: boolean }) {
     staleTime: 10_000,
   });
 
-  const stories = rawStories.filter(story => story.author);
+  const stories = rawStories.filter((story) => story.author);
 
   // ==============================
   // Mutations (Like / Follow)
@@ -218,7 +218,9 @@ export default function SocialPage({ home = false }: { home?: boolean }) {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ["social", "follow", "batch"] });
-      qc.invalidateQueries({ queryKey: ["stories", "feed", viewerKey, "following"] });
+      qc.invalidateQueries({
+        queryKey: ["stories", "feed", viewerKey, "following"],
+      });
     },
   });
 
@@ -234,38 +236,47 @@ export default function SocialPage({ home = false }: { home?: boolean }) {
     if (!profile) return setAuthOpen(true);
     if (id) followMutation.mutate(id);
   };
-  const handleShare = async (id: string) => {
-    const url = new URL(`/story/${encodeURIComponent(id)}`, window.location.origin).href;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: "Check out this story!", url });
-      } else {
-        await navigator.clipboard.writeText(url);
-        toast.success("Link copied to clipboard");
-      }
-    } catch (error) {
-      // DOMException can come from another browser realm and fail instanceof.
-      if (error !== null && typeof error === "object" && "name" in error && error.name === "AbortError") return;
-      toast.error("Could not share this story. Please try again.");
-    }
-  };
-
   const isLoading = isFeedLoading || isAuthLoading;
   return (
-    <div className="anthology" data-density={compact ? "compact" : "comfortable"}>
+    <div
+      className="anthology"
+      data-density={compact ? "compact" : "comfortable"}
+    >
       <header className="feed-masthead">
         <div className="feed-masthead-copy">
-          <p className="eyebrow">{home ? "Your storytelling space" : "The eStories community"}</p>
-          <h1>{home ? (profile?.name ? `Welcome back, ${profile.name}.` : "Welcome back.") : "Discover Stories"}</h1>
-          <p>{home ? "Find a new perspective, or put your own into words." : "Explore narratives from storytellers preserving what matters."}</p>
+          <p className="eyebrow">
+            {home ? "Your storytelling space" : "The eStories community"}
+          </p>
+          <h1>
+            {home
+              ? profile?.name
+                ? `Welcome back, ${profile.name}.`
+                : "Welcome back."
+              : "Discover Stories"}
+          </h1>
+          <p>
+            {home
+              ? "Find a new perspective, or put your own into words."
+              : "Explore narratives from storytellers preserving what matters."}
+          </p>
         </div>
         <div className="feed-masthead-actions">
-          <Button asChild><Link href="/record"><Mic aria-hidden="true" />Create a story</Link></Button>
-          <Button asChild variant="outline"><Link href="/library">Open archive</Link></Button>
+          <Button asChild>
+            <Link href="/record">
+              <Mic aria-hidden="true" />
+              Create a story
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/library">Open archive</Link>
+          </Button>
         </div>
       </header>
       <div className="feed-layout">
-        <section className="feed-reading-column" aria-label={home ? "Your story feed" : "Discover stories"}>
+        <section
+          className="feed-reading-column"
+          aria-label={home ? "Your story feed" : "Discover stories"}
+        >
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <div className="feed-toolbar">
               <TabsList className="feed-tabs">
@@ -276,62 +287,147 @@ export default function SocialPage({ home = false }: { home?: boolean }) {
               <div className="feed-tools">
                 <div className="feed-search">
                   <Search aria-hidden="true" />
-                  <Input type="search" aria-label="Search stories" maxLength={80} placeholder="Find a story…"
-                    value={searchQuery} onChange={event => setSearchQuery(event.target.value)} />
+                  <Input
+                    type="search"
+                    aria-label="Search stories"
+                    maxLength={80}
+                    placeholder="Find a story…"
+                    value={searchQuery}
+                    onChange={(event) => setSearchQuery(event.target.value)}
+                  />
                 </div>
-                <button type="button" className="feed-density" aria-pressed={compact}
-                  aria-label={compact ? "Use comfortable cards" : "Use compact cards"}
-                  title={compact ? "Use comfortable cards" : "Use compact cards"}
-                  onClick={() => setCompact(current => !current)}><LayoutList aria-hidden="true" /></button>
+                <button
+                  type="button"
+                  className="feed-density"
+                  aria-pressed={compact}
+                  aria-label={
+                    compact ? "Use comfortable cards" : "Use compact cards"
+                  }
+                  title={
+                    compact ? "Use comfortable cards" : "Use compact cards"
+                  }
+                  onClick={() => setCompact((current) => !current)}
+                >
+                  <LayoutList aria-hidden="true" />
+                </button>
               </div>
             </div>
-            <TabsContent value={activeTab} className="feed-panel" aria-busy={isFetching}>
+            <TabsContent
+              value={activeTab}
+              className="feed-panel"
+              aria-busy={isFetching}
+            >
               {isLoading ? (
-                <div className="feed-loading"><BrandedLoader size="sm" message="Loading stories…" />
-                  <div className="feed-skeleton" aria-hidden="true" /><div className="feed-skeleton" aria-hidden="true" />
+                <div className="feed-loading">
+                  <BrandedLoader size="sm" message="Loading stories…" />
+                  <div className="feed-skeleton" aria-hidden="true" />
+                  <div className="feed-skeleton" aria-hidden="true" />
                 </div>
               ) : feedError ? (
-                <div role="alert" className="feed-empty"><h2>Stories are temporarily unavailable</h2>
-                  <p>Try loading the feed again. Your archive is available separately.</p>
-                  <Button variant="outline" onClick={() => refetch()}>Retry feed</Button>
+                <div role="alert" className="feed-empty">
+                  <h2>Stories are temporarily unavailable</h2>
+                  <p>
+                    Try loading the feed again. Your archive is available
+                    separately.
+                  </p>
+                  <Button variant="outline" onClick={() => refetch()}>
+                    Retry feed
+                  </Button>
                 </div>
               ) : activeTab === "following" && !profile ? (
-                <div className="feed-empty"><h2>Stories from people you follow</h2>
-                  <p>Log in to see stories from people you follow.</p><Button onClick={() => setAuthOpen(true)}>Log in</Button>
+                <div className="feed-empty">
+                  <h2>Stories from people you follow</h2>
+                  <p>Log in to see stories from people you follow.</p>
+                  <Button onClick={() => setAuthOpen(true)}>Log in</Button>
                 </div>
               ) : stories.length ? (
-                <div className="feed-story-list">{stories.map(story => (
-                  <FeedStoryCard key={story.id} story={story}
-                    isLiked={likeData?.liked[story.id] ?? false}
-                    isFollowing={followData?.following[story.author?.id ?? ""] ?? false}
-                    canFollow={!!story.author?.id && story.author.id !== profile?.id}
-                    likePending={likeMutation.isPending} followPending={followMutation.isPending}
-                    onLike={() => handleLike(story.id)} onFollow={() => handleFollow(story.author?.id ?? "")}
-                    onShare={() => { void handleShare(story.id); }} />
-                ))}</div>
+                <div className="feed-story-list">
+                  {stories.map((story) => (
+                    <FeedStoryCard
+                      key={story.id}
+                      story={story}
+                      isLiked={likeData?.liked[story.id] ?? false}
+                      isFollowing={
+                        followData?.following[story.author?.id ?? ""] ?? false
+                      }
+                      canFollow={
+                        !!story.author?.id && story.author.id !== profile?.id
+                      }
+                      likePending={likeMutation.isPending}
+                      followPending={followMutation.isPending}
+                      onLike={() => handleLike(story.id)}
+                      onFollow={() => handleFollow(story.author?.id ?? "")}
+                    />
+                  ))}
+                </div>
               ) : (
-                <div className="feed-empty"><BookOpen aria-hidden="true" /><h2>No stories found</h2>
-                  <p>{search ? "Try different words from the title or story." : activeTab === "following"
-                    ? "Follow a writer in Discover to find their next story here." : "A quiet moment is a good place to begin."}</p>
-                  {search ? <Button variant="outline" onClick={() => setSearchQuery("")}>Clear search</Button> : (
-                    <Button asChild variant="outline"><Link href={activeTab === "following" ? "/social" : "/record"}>
-                      {activeTab === "following" ? "Discover writers" : "Create a story"}</Link></Button>
+                <div className="feed-empty">
+                  <BookOpen aria-hidden="true" />
+                  <h2>No stories found</h2>
+                  <p>
+                    {search
+                      ? "Try different words from the title or story."
+                      : activeTab === "following"
+                        ? "Follow a writer in Discover to find their next story here."
+                        : "A quiet moment is a good place to begin."}
+                  </p>
+                  {search ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => setSearchQuery("")}
+                    >
+                      Clear search
+                    </Button>
+                  ) : (
+                    <Button asChild variant="outline">
+                      <Link
+                        href={activeTab === "following" ? "/social" : "/record"}
+                      >
+                        {activeTab === "following"
+                          ? "Discover writers"
+                          : "Create a story"}
+                      </Link>
+                    </Button>
                   )}
                 </div>
               )}
               <nav aria-label="Feed pages" className="feed-pagination">
-                <Button variant="outline" disabled={cursors.length < 2 || isFetching}
-                  onClick={() => setPaging({ filter, cursors: cursors.slice(0, -1) })}>Previous stories</Button>
-                <span role="status" className="feed-page-status">Page {cursors.length}{isFetching ? " · Loading…" : ""}</span>
-                <Button variant="outline" disabled={!feedData?.nextCursor || isFetching || feedError}
-                  onClick={() => setPaging({ filter, cursors: [...cursors, feedData!.nextCursor] })}>Next stories</Button>
+                <Button
+                  variant="outline"
+                  disabled={cursors.length < 2 || isFetching}
+                  onClick={() =>
+                    setPaging({ filter, cursors: cursors.slice(0, -1) })
+                  }
+                >
+                  Previous stories
+                </Button>
+                <span role="status" className="feed-page-status">
+                  Page {cursors.length}
+                  {isFetching ? " · Loading…" : ""}
+                </span>
+                <Button
+                  variant="outline"
+                  disabled={!feedData?.nextCursor || isFetching || feedError}
+                  onClick={() =>
+                    setPaging({
+                      filter,
+                      cursors: [...cursors, feedData!.nextCursor],
+                    })
+                  }
+                >
+                  Next stories
+                </Button>
               </nav>
             </TabsContent>
           </Tabs>
         </section>
         <RecordingInvitation />
       </div>
-      <AuthModal isOpen={authOpen} onClose={() => setAuthOpen(false)} returnTo={`${pathname}?tab=${activeTab}`} />
+      <AuthModal
+        isOpen={authOpen}
+        onClose={() => setAuthOpen(false)}
+        returnTo={`${pathname}?tab=${activeTab}`}
+      />
     </div>
   );
 }

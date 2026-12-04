@@ -1,0 +1,214 @@
+.tracker-workspace {
+  max-width: 1100px;
+  margin: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-bottom: 3rem;
+}
+.tracker-masthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1.5rem;
+  padding: 1rem 0 2rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2rem;
+}
+.tracker-masthead h1 {
+  font:
+    600 clamp(2.4rem, 5vw, 3.8rem)/1.1 Georgia,
+    serif;
+  letter-spacing: -0.035em;
+  margin: 0.8rem 0;
+}
+.tracker-masthead p:not(.eyebrow) {
+  color: var(--muted-foreground);
+}
+.tracker-date {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+}
+.tracker-date svg {
+  width: 18px;
+  flex-shrink: 0;
+  color: var(--primary);
+}
+.tracker-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+.tracker-panel {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  padding: 1.5rem;
+  background: var(--card);
+  box-shadow: 0 3px 12px #00000003;
+}
+.tracker-panel h2 {
+  font:
+    600 1.4rem/1.35 Georgia,
+    serif;
+  letter-spacing: -0.015em;
+}
+.tracker-panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.3rem;
+}
+.tracker-panel-heading h2 {
+  margin-top: 0.5rem;
+}
+.tracker-count {
+  font-size: 1.8rem;
+  font-weight: 600;
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.tracker-count span {
+  font-size: 0.9rem;
+  color: var(--muted-foreground);
+}
+.tracker-progress {
+  height: 5px;
+  border-radius: 9px;
+  background: var(--muted);
+  overflow: hidden;
+}
+.tracker-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 9px;
+  background: var(--primary);
+  transition: width 0.2s;
+}
+.tracker-empty {
+  text-align: center;
+  padding: 2.5rem 1rem 1.5rem;
+}
+.tracker-empty svg {
+  width: 30px;
+  height: 30px;
+  margin: 0 auto 1rem;
+  color: var(--primary);
+}
+.tracker-empty h3 {
+  font-weight: 600;
+}
+.tracker-empty p {
+  font-size: 0.85rem;
+  margin: 0.5rem auto;
+  max-width: 280px;
+  color: var(--muted-foreground);
+}
+.tracker-habits {
+  margin-top: 1.5rem;
+}
+.tracker-habits li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.tracker-habit {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 1rem 0;
+  font-size: 0.95rem;
+}
+.tracker-habit[aria-checked="true"] > span:last-child {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+.tracker-checkbox {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.tracker-checkbox svg {
+  width: 16px;
+}
+.tracker-habit[aria-checked="true"] .tracker-checkbox {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.tracker-moods {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 1.3rem 0;
+}
+.tracker-moods button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: 0.8rem;
+  font-size: 0.7rem;
+}
+.tracker-moods button span {
+  font:
+    500 1.7rem/1 Georgia,
+    serif;
+}
+.tracker-moods button[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+  color: var(--primary);
+}
+.tracker-journal {
+  border-top: 3px solid var(--primary);
+}
+.tracker-journal h2 {
+  margin: 0.8rem 0;
+}
+.tracker-journal p {
+  font-size: 0.85rem;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
+.tracker-workspace button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.tracker-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--destructive);
+  border-radius: 1rem;
+  font-size: 0.9rem;
+}
+@media (max-width: 760px) {
+  .tracker-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tracker-masthead {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .tracker-panel {
+    padding: 1.2rem;
+  }
+}
