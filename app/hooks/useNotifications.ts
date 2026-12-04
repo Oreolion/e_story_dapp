@@ -36,6 +36,9 @@ const CHANGE = "estories-notifications-change";
 
 export function useNotifications(onlyUnread = false) {
   const { getAccessToken, profile, isLoading: isAuthLoading } = useAuth();
+  // Use fresh credentials without resetting pagination on same-owner refresh.
+  const tokenRef = useRef(getAccessToken);
+  tokenRef.current = getAccessToken;
   const owner = isAuthLoading ? null : (profile?.id ?? null);
   const ownerRef = useRef(owner);
   ownerRef.current = owner;
@@ -56,7 +59,7 @@ export function useNotifications(onlyUnread = false) {
     if (!owner) return;
     const generation = requestRef.current;
     try {
-      const token = await getAccessToken();
+      const token = await tokenRef.current();
       if (!token || ownerRef.current !== owner) return;
       const res = await fetch("/api/notifications?count=true", {
         credentials: "same-origin",
@@ -76,7 +79,7 @@ export function useNotifications(onlyUnread = false) {
     } catch {
       /* The list has its own retryable error state. */
     }
-  }, [owner, getAccessToken]);
+  }, [owner]);
 
   const fetchNotifications = useCallback(
     async ({
@@ -92,7 +95,7 @@ export function useNotifications(onlyUnread = false) {
       setLoading(true);
       setError(null);
       try {
-        const token = await getAccessToken();
+        const token = await tokenRef.current();
         if (!token)
           throw new Error("Please sign in again to load notifications.");
         if (controller.signal.aborted || ownerRef.current !== owner) return;
@@ -146,7 +149,7 @@ export function useNotifications(onlyUnread = false) {
           setLoading(false);
       }
     },
-    [owner, getAccessToken, onlyUnread],
+    [owner, onlyUnread],
   );
 
   const mutate = useCallback(
@@ -156,7 +159,7 @@ export function useNotifications(onlyUnread = false) {
       setPending(true);
       setError(null);
       try {
-        const token = await getAccessToken();
+        const token = await tokenRef.current();
         if (!token) throw new Error();
         if (ownerRef.current !== owner) return;
         const res = await fetch("/api/notifications", {
@@ -190,7 +193,7 @@ export function useNotifications(onlyUnread = false) {
         setPending(false);
       }
     },
-    [owner, getAccessToken],
+    [owner],
   );
 
   useEffect(() => {

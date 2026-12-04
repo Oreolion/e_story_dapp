@@ -22,6 +22,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { aiActionErrorMessage } from "@/lib/ai/messages";
 import {
   emptyLog,
+  normalizeDailyLog,
   completedHabits,
   localDay,
   type Habit,
@@ -78,6 +79,9 @@ function TrackerWorkspace({
   owner: string;
   token: () => Promise<string | null>;
 }) {
+  // Profile refreshes replace the auth callback; keep loaded work and drafts.
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
   const [day] = useState(() => localDay());
   const [habits, setHabits] = useState<Habit[]>([]);
   const [log, setLog] = useState<DailyLog>(emptyLog);
@@ -96,14 +100,14 @@ function TrackerWorkspace({
   const alive = useRef(true);
   const loadController = useRef<AbortController | null>(null);
   const headers = useCallback(async () => {
-    const access = await token();
+    const access = await tokenRef.current();
     if (!access) throw new Error("Please sign in again.");
     if (!alive.current) throw new Error("Page closed");
     return {
       "Content-Type": "application/json",
       Authorization: `Bearer ${access}`,
     };
-  }, [token]);
+  }, []);
   const load = useCallback(async () => {
     loadController.current?.abort();
     const controller = new AbortController();
@@ -123,7 +127,7 @@ function TrackerWorkspace({
       if (!res.ok) throw new Error();
       const data = await res.json();
       if (!alive.current || controller.signal.aborted) return;
-      const next = { ...emptyLog(), ...data.dailyLog };
+      const next = normalizeDailyLog(data.dailyLog);
       setHabits(data.habits ?? []);
       logRef.current = next;
       setLog(next);
