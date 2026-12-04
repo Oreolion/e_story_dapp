@@ -36,7 +36,7 @@ describe("Google OAuth callback boundary", () => {
     expect(mocks.exchange).toHaveBeenCalledTimes(1);
     expect(mocks.exchange).toHaveBeenCalledWith("synthetic-code");
     expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toBe(`${origin}/`);
+    expect(response.headers.get("location")).toBe(`${origin}/home`);
   });
 
   it.each([
@@ -47,6 +47,9 @@ describe("Google OAuth callback boundary", () => {
     "/books/synthetic-book",
     "/social",
     "/tracker",
+    "/home",
+    "/notifications",
+    "/story/synthetic-story",
     "/record?mode=interview",
   ])("preserves an allowed same-origin destination: %s", async (next) => {
     const response = await GET(request(next));
@@ -63,7 +66,7 @@ describe("Google OAuth callback boundary", () => {
     "/api/user/profile",
   ])("rejects an unapproved destination: %s", async (next) => {
     const response = await GET(request(next));
-    expect(response.headers.get("location")).toBe(`${origin}/`);
+    expect(response.headers.get("location")).toBe(`${origin}/home`);
   });
 
   it("fails closed when code exchange is rejected", async () => {
